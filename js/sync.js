@@ -110,8 +110,90 @@
       const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n{}\r\n--${b}--`;
       file = await (await api(UP + '/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body })).json();
     }
-    cfg.fileId = file.id; saveCfg(); return file.id;
+    cfg.fileId = file.id; cfg.folderId = folder.id; saveCfg(); return file.id;
   }
+  // ---- 사진 따로 저장 ----
+  // 글 속 큰 사진(data URL)은 드라이브 「정보창조실천/사진」 폴더에 한 장씩 올리고, data.json의 글에는 jcs2img:이름 만 남겨요.
+  // 받는 쪽은 이미 가진 사진은 그대로 쓰고, 없는 사진만 내려받아 글에 다시 붙여요. (기기 안의 글은 지금처럼 사진을 품은 그대로)
+  const IMG_FOLDER = '사진';
+  const MIN_IMG = 3000; // 이보다 짧은(작은) 그림은 글에 그대로 둠 (스티커 등)
+  const EXT = { png: 'png', jpeg: 'jpg', jpg: 'jpg', gif: 'gif', webp: 'webp', 'svg+xml': 'svg', bmp: 'bmp' };
+  const MIME = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' };
+  const IMG_RE = /src="data:image\/([a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)"/g;
+  const REF_RE = /jcs2img:([0-9a-z]+\.[a-z]+)/g;
+  const imgCache = new Map();   // 이름 → data URL
+  const stripCache = new Map(); // 글 id → { u, html, names }
+  if (!cfg.imgs) cfg.imgs = {};  // 이름 → 드라이브 파일 id
+  function cyrb(str, seed) {
+    let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  const imgName = (b64, sub) => cyrb(b64, 1) + cyrb(b64, 7) + b64.length.toString(36) + '.' + (EXT[sub] || 'bin');
+  function stripPost(p) {
+    const html = p.html || '';
+    if (html.indexOf('data:image') < 0) return p;
+    const c = stripCache.get(p.id);
+    if (c && c.u === p.updatedAt && c.src === html.length) return Object.assign({}, p, { html: c.html });
+    const out = html.replace(IMG_RE, (all, sub, b64) => {
+      if (b64.length < MIN_IMG || !EXT[sub]) return all;
+      const name = imgName(b64, sub);
+      if (!imgCache.has(name)) imgCache.set(name, all.slice(5, -1));
+      return 'src="jcs2img:' + name + '"';
+    });
+    stripCache.set(p.id, { u: p.updatedAt, src: html.length, html: out });
+    return Object.assign({}, p, { html: out });
+  }
+  const refsOf = (posts) => { const set = new Set(); posts.forEach((p) => { let m; REF_RE.lastIndex = 0; while ((m = REF_RE.exec(p.html || ''))) set.add(m[1]); }); return set; };
+  async function imgFolder() {
+    if (cfg.imgFolderId) return cfg.imgFolderId;
+    let parent = cfg.folderId;
+    if (!parent) { const m = await (await api(API + '/files/' + cfg.fileId + '?fields=parents')).json(); parent = (m.parents || [])[0]; cfg.folderId = parent; }
+    let f = await findOne(`name='${IMG_FOLDER}' and '${parent}' in parents and mimeType='application/vnd.google-apps.folder'`);
+    if (!f) f = await (await api(API + '/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: IMG_FOLDER, parents: [parent], mimeType: 'application/vnd.google-apps.folder' }) })).json();
+    cfg.imgFolderId = f.id; saveCfg(); return f.id;
+  }
+  const b64ToBytes = (b64) => { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  const bytesToB64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+  async function uploadImg(name) {
+    const url = imgCache.get(name); if (!url) return null;
+    const ext = name.split('.').pop(), mime = MIME[ext] || 'application/octet-stream';
+    const folder = await imgFolder();
+    const b = 'img' + Math.random().toString(36).slice(2);
+    const meta = JSON.stringify({ name, parents: [folder], mimeType: mime });
+    const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: ${mime}\r\n\r\n`, b64ToBytes(url.slice(url.indexOf(',') + 1)), `\r\n--${b}--`]);
+    const f = await (await api(UP + '/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body })).json();
+    return f.id;
+  }
+  async function downloadImg(name, id) {
+    if (!id) { const f = await findOne(`name='${name}' and '${await imgFolder()}' in parents`); if (!f) return null; id = f.id; }
+    let res;
+    try { res = await api(API + '/files/' + id + '?alt=media'); } catch (e) { if (e.login) throw e; if (/ 404$/.test(e.message)) return null; throw e; }
+    const ext = name.split('.').pop();
+    const url = 'data:' + (MIME[ext] || 'application/octet-stream') + ';base64,' + bytesToB64(new Uint8Array(await res.arrayBuffer()));
+    imgCache.set(name, url); cfg.imgs[name] = id; return url;
+  }
+  // 드라이브에서 받은 글의 jcs2img:이름 을 실제 사진으로 바꿔요
+  async function hydrate(posts, images) {
+    const need = [...refsOf(posts)].filter((n) => !imgCache.has(n));
+    for (const n of need) { setStatus('syncing'); await downloadImg(n, (images || {})[n] || cfg.imgs[n]); }
+    return posts.map((p) => ((p.html || '').indexOf('jcs2img:') < 0 ? p : Object.assign({}, p, { html: p.html.replace(REF_RE, (all, n) => (imgCache.has(n) ? imgCache.get(n) : all)) })));
+  }
+  // 올릴 글에서 사진을 떼어 내고, 드라이브에 아직 없는 사진만 올려요
+  async function prepareUpload(posts, images) {
+    const out = posts.map(stripPost);
+    const map = Object.assign({}, images || {});
+    for (const n of refsOf(out)) {
+      if (map[n]) continue;
+      if (cfg.imgs[n]) { map[n] = cfg.imgs[n]; continue; }
+      const id = await uploadImg(n);
+      if (id) { map[n] = id; cfg.imgs[n] = id; saveCfg(); }
+    }
+    return { posts: out, images: map };
+  }
+
   const version = async (id) => (await (await api(API + '/files/' + id + '?fields=version')).json()).version;
 
   // ---- 합치기 ----
@@ -189,12 +271,16 @@
         const text = await (await api(API + '/files/' + id + '?alt=media')).text();
         let remote = {}; try { remote = JSON.parse(text || '{}'); } catch (_) { remote = {}; }
         const s = Store.state;
+        s.posts.forEach(stripPost); // 이 기기가 가진 사진을 먼저 알아 두기
+        if (remote.posts) remote.posts = await hydrate(remote.posts, remote.images);
         result = merge(s, remote);
         const localChanged = sig(result.posts) !== sig(s.posts) || sig(result.menus) !== sig(s.menus) || sig(result.categories) !== sig(s.categories || []) || sig(result.quotes) !== sig(s.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(s.tombs || {});
-        const remoteChanged = sig(result.posts) !== sig(remote.posts || []) || sig(result.menus) !== sig(remote.menus || []) || sig(result.categories) !== sig(remote.categories || []) || sig(result.quotes) !== sig(remote.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(remote.tombs || {});
+        const remoteChanged = (!remote.imagesSeparate && (remote.posts || []).some((p) => (p.html || '').indexOf('data:image') >= 0)) || sig(result.posts) !== sig(remote.posts || []) || sig(result.menus) !== sig(remote.menus || []) || sig(result.categories) !== sig(remote.categories || []) || sig(result.quotes) !== sig(remote.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(remote.tombs || {});
         if (remoteChanged) {
           if (await version(id) !== v) continue; // 그 사이 다른 기기가 올렸으면 다시 받아서 합치기
-          const body = JSON.stringify({ app: '정보, 창조 그리고 실천', format: 'ict-notes-sync', version: 2, savedAt: new Date().toISOString(), menus: result.menus, posts: result.posts, categories: result.categories, quotes: result.quotes, tombs: result.tombs });
+          const up0 = await prepareUpload(result.posts, remote.images);
+          if (await version(id) !== v) continue;
+          const body = JSON.stringify({ app: '정보, 창조 그리고 실천', format: 'ict-notes-sync', version: 2, imagesSeparate: true, savedAt: new Date().toISOString(), menus: result.menus, posts: up0.posts, images: up0.images, categories: result.categories, quotes: result.quotes, tombs: result.tombs });
           const up = await (await api(UP + '/files/' + id + '?uploadType=media&fields=version', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })).json();
           cfg.lastVersion = up.version;
         } else cfg.lastVersion = v;
@@ -226,13 +312,13 @@
     if (DESK) cfg.clientSecret = (clientSecret || cfg.clientSecret || '').trim();
     saveCfg();
     await login(true);
-    cfg.connected = true; cfg.base = {}; cfg.fileId = null; cfg.lastVersion = null; dirty = true; saveCfg();
+    cfg.connected = true; cfg.base = {}; cfg.fileId = null; cfg.folderId = null; cfg.imgFolderId = null; cfg.lastVersion = null; dirty = true; saveCfg();
     await syncNow(true);
   }
   function disconnect() {
     if (DESK) invoke('google_logout').catch(() => {});
     else if (token && window.google && google.accounts) { try { google.accounts.oauth2.revoke(token, () => {}); } catch (_) {} }
-    token = null; cfg.connected = false; cfg.fileId = null; cfg.base = {}; cfg.lastVersion = null; saveCfg(); setStatus('off');
+    token = null; cfg.connected = false; cfg.fileId = null; cfg.folderId = null; cfg.imgFolderId = null; cfg.base = {}; cfg.lastVersion = null; saveCfg(); setStatus('off');
   }
 
   function start() {

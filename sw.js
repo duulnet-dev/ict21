@@ -1,5 +1,5 @@
 /* 오프라인에서도 열리도록 앱 파일과 글꼴을 저장해 둡니다. 앱 파일을 고치면 VERSION을 올리세요. */
-const VERSION = 'jcs2-v4';
+const VERSION = 'jcs2-v5';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'css/app.css', 'css/desk2.css', 'quick.html', 'sticky.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/samples.js', 'js/store.js', 'js/zip.js', 'js/ui.js', 'js/sortable.js', 'js/lock.js', 'js/icons.js', 'js/home.js', 'js/catmanage.js', 'js/docui.js', 'js/drawboard.js', 'js/editor.js', 'js/memo.js', 'js/backup.js', 'js/settings.js', 'js/settings2.js', 'js/quick.js', 'js/sticky.js', 'js/sync.js', 'js/desk.js', 'js/app.js', 'js/vendor/docx.iife.js', 'js/vendor/tiptap.bundle.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
