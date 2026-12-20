@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정창실 메모장</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Hahmlet:wght@500;600;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/desk2.css">
+</head>
+<body class="spage skin-paper">
+<div class="sw" id="sw">
+  <div class="sctl" data-tauri-drag-region>
+    <button type="button" class="sb" id="sTop" aria-pressed="true" title="항상 위 켜기/끄기" aria-label="항상 위"></button>
+    <button type="button" class="sb" id="sSkin" title="모양 바꾸기" aria-label="모양 바꾸기"></button>
+    <button type="button" class="sb" id="sOpen" title="정창실 열기" aria-label="정창실 열기"></button>
+    <button type="button" class="sb" id="sClose" title="숨기기 (Ctrl+Alt+M으로 다시)" aria-label="숨기기"></button>
+  </div>
+  <div class="sskins" id="sSkins" hidden role="menu">
+    <button type="button" role="menuitemradio" data-skin="paper"><i class="k1"></i>A · 종이 포스트잇</button>
+    <button type="button" role="menuitemradio" data-skin="glass"><i class="k2"></i>B · 유리</button>
+    <button type="button" role="menuitemradio" data-skin="stack"><i class="k3"></i>C · 겹친 종이</button>
+  </div>
+  <div id="sBody"></div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="js/samples.js"></script>
+<script src="js/store.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/lock.js"></script>
+<script src="js/desk.js"></script>
+<script src="js/sticky.js"></script>
+</body>
+</html>

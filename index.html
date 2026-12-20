@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6A5CFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="정보창조실천">
+<title>정보, 창조 그리고 실천</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Hahmlet:wght@400;600;700&family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="lock" class="lock" hidden></div>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="app" class="v2-app" hidden>
+  <header class="tbar">
+    <button type="button" class="menu-btn" data-open-side aria-label="메뉴 열기"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <a href="#/" class="brand"><span class="logo s36" aria-hidden="true"><b>정</b></span><span class="t"><b>정창실</b><span>정보, 창조 그리고 실천</span></span></a>
+    <label class="tsearch">🔍<input type="search" id="search" placeholder="글, 메모, 태그, 주소로 찾기" aria-label="검색"><span class="kbd">Ctrl K</span></label>
+    <span class="grow"></span>
+    <button type="button" id="syncBtn" class="pill hide-sm off"><i class="dot"></i> <span id="syncLabel">드라이브 연결 안 됨</span></button>
+    <button type="button" class="btn-new" id="newPost">+ 새 글</button>
+    <a href="#/memo" class="btn-memo hide-sm">🗒️ 메모장</a>
+    <button type="button" id="lockNow" class="btn-lock" aria-label="지금 잠그기" title="지금 잠그기">🔒</button>
+  </header>
+  <div class="v2-body">
+    <aside class="sbar" id="side">
+      <a href="#/" class="diary" id="diaryCard"><span class="e" aria-hidden="true">📔</span><span class="x"><b>오늘의 일기</b><small id="diaryCardSub"></small></span><span class="l" aria-hidden="true">🔒</span></a>
+      <nav class="navc" aria-label="메뉴"><div class="lbl">보관함</div><div id="navList"></div>
+        <div class="navf"><button type="button" class="add" id="navAdd">+ 메뉴 추가</button><a href="#/settings" class="set">⚙️ 설정</a></div></nav>
+      <div class="tagc" id="tagBox" hidden><div class="h">🏷️ 태그</div><div class="w" id="tagList"></div></div>
+    </aside>
+    <div class="scrim2" id="scrim"></div>
+    <main class="v2-main" id="view"></main>
+  </div>
+</div>
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="printRoot" class="print-root"></div>
+
+<script src="js/vendor/tiptap.bundle.js"></script>
+<script src="js/samples.js"></script>
+<script src="js/store.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sortable.js"></script>
+<script src="js/lock.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/home.js"></script>
+<script src="js/catmanage.js"></script>
+<script src="js/docui.js"></script>
+<script src="js/drawboard.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/memo.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/settings2.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/desk.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

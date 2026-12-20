@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>빠른 기록</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Hahmlet:wght@500;600;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/desk2.css">
+</head>
+<body class="qpage">
+<div class="qd" role="dialog" aria-label="빠른 기록">
+  <header class="qh" data-tauri-drag-region>
+    <span class="lg" aria-hidden="true"><b>정</b></span><b class="qt" data-tauri-drag-region>빠른 기록</b><span class="kbd" data-tauri-drag-region>Ctrl Alt J</span>
+    <span class="grow" data-tauri-drag-region></span>
+    <span class="esc" data-tauri-drag-region>Esc 닫기</span>
+  </header>
+  <div class="qtb" role="toolbar" aria-label="편집 도구" id="qTools"></div>
+  <div class="qbody">
+    <div id="qEd"></div>
+    <label class="qdrop" id="qDrop">📎 엑셀·웹의 표나 사진을 그대로 붙여넣거나 여기로 끌어오세요<input type="file" id="qFile" multiple hidden></label>
+  </div>
+  <footer class="qf">
+    <span class="lb">담을 곳</span>
+    <div class="qto" id="qTo" role="radiogroup" aria-label="담을 곳"></div>
+    <span class="grow"></span>
+    <span class="kbd2">Ctrl+Enter</span>
+    <button type="button" class="qgo" id="qSave">담기</button>
+  </footer>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="js/vendor/tiptap.bundle.js"></script>
+<script src="js/samples.js"></script>
+<script src="js/store.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/desk.js"></script>
+<script src="js/quick.js"></script>
+</body>
+</html>
