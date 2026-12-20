@@ -2,7 +2,9 @@
    - 글은 언제나 이 기기에 먼저 저장되고, 연결되어 있으면 드라이브의 「정보창조실천」 폴더에 있는 data.json과 맞춥니다.
    - 권한은 drive.file: 이 앱이 만든 파일만 보고 고칠 수 있어요. 드라이브의 다른 파일은 건드리지 않아요.
    - 두 기기에서 같은 글을 고쳤다면 나중에 저장한 쪽이 남고, 다른 쪽은 휴지통에 「다른 기기 판」으로 보관해요.
-   - 구글 로그인은 https 주소에서만 됩니다. 로그인 한 번은 약 1시간 유지되고, 그 뒤엔 「드라이브 연결」 버튼을 한 번 눌러 주세요. */
+   - 웹: 구글 로그인은 https 주소에서만 되고 약 1시간 유지돼요. 끊기면 화면을 누를 때 조용히 다시 이어 붙여요.
+   - PC 프로그램: 처음 한 번 브라우저로 로그인하면 프로그램이 갱신 토큰으로 로그인을 계속 이어 가요(버튼 필요 없음).
+   - 고치면 1.5초 뒤 바로 올리고, 화면이 켜져 있는 동안 15초마다 드라이브 파일의 판 번호만 가볍게 확인해요. */
 (function () {
   const CFG_KEY = 'ict-sync';
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -13,7 +15,11 @@
 
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) { cfg = {}; }
-  cfg = Object.assign({ clientId: '', connected: false, fileId: null, base: {}, lastSyncAt: null }, cfg);
+  cfg = Object.assign({ clientId: '', clientSecret: '', connected: false, fileId: null, base: {}, lastSyncAt: null, lastVersion: null }, cfg);
+  const DESK = !!(window.__TAURI__ && window.__TAURI__.core);
+  const invoke = (c, a) => window.__TAURI__.core.invoke(c, a || {});
+  const CHECK_MS = 15000;
+  let dirty = true; // 이 기기에서 바뀐 게 아직 안 올라갔는지
   const saveCfg = () => localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
 
   let token = null, tokenExp = 0, tokenClient = null, gisPromise = null;
@@ -21,7 +27,7 @@
   let status = 'off', lastError = '';
   const watchers = new Set();
 
-  const isHttps = () => location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const isHttps = () => DESK || location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   const hasToken = () => token && Date.now() < tokenExp - 60000;
   function setStatus(s, err) { status = s; lastError = err || ''; watchers.forEach((fn) => fn()); }
   function label() {
@@ -41,7 +47,27 @@
     });
     return gisPromise;
   }
+  const takeToken = (r) => { token = r.access_token; tokenExp = Date.now() + (r.expires_in || 3600) * 1000; };
+  async function deskLogin(firstTime) {
+    try {
+      if (firstTime) takeToken(await invoke('google_login', { clientId: cfg.clientId, clientSecret: cfg.clientSecret }));
+      else takeToken(await invoke('google_token'));
+    } catch (e) {
+      const m = String((e && e.message) || e);
+      const err = new Error(m === 'login' ? '구글 로그인이 끝났어요. 설정 › 동기화·백업에서 다시 연결해 주세요.' : m);
+      if (m === 'login') err.relogin = true;
+      throw err;
+    }
+  }
+  // 웹: 이미 허락한 계정이면 창이 잠깐 떴다 사라지며 토큰만 다시 받아요(사용자 동작이 있을 때만 가능)
+  let silentTried = 0;
+  function webSilent() {
+    if (DESK || !cfg.connected || hasToken() || !tokenClient || Date.now() - silentTried < 60000) return;
+    silentTried = Date.now();
+    try { tokenClient.requestAccessToken({ prompt: '' }); } catch (_) {}
+  }
   async function login(firstTime) {
+    if (DESK) return deskLogin(firstTime);
     if (!isHttps()) throw new Error('구글 로그인은 https 주소에서만 돼요. 인터넷 주소로 연 앱에서 연결해 주세요.');
     if (!cfg.clientId) throw new Error('먼저 설정 > 구글 드라이브에서 클라이언트 ID를 넣어 주세요.');
     await loadGis();
@@ -51,7 +77,7 @@
         callback: (r) => {
           if (r.error) return reject(new Error('구글 연결이 취소되었거나 실패했어요. (' + r.error + ')'));
           if (!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return reject(new Error('드라이브 권한에 체크해 주셔야 동기화할 수 있어요.'));
-          token = r.access_token; tokenExp = Date.now() + (r.expires_in || 3600) * 1000; resolve();
+          takeToken(r); resolve(); if (cfg.connected) schedule(300);
         },
         error_callback: (e) => reject(new Error(e && e.type === 'popup_closed' ? '로그인 창이 닫혔어요.' : '로그인 창을 열지 못했어요. 팝업 차단을 풀어 주세요.')),
       });
@@ -145,14 +171,18 @@
     if (busy) { again = true; return; }
     if (!navigator.onLine) { setStatus('offline'); return; }
     if (!hasToken()) {
-      if (!interactive) { setStatus('login'); return; }
-      try { await login(false); } catch (e) { setStatus('login', e.message); if (interactive) UI.toast(e.message); return; }
+      if (DESK && !interactive) { try { await deskLogin(false); } catch (e) { setStatus(e.relogin ? 'login' : (navigator.onLine ? 'error' : 'offline'), e.message); return; } }
+      else if (!interactive) { setStatus('login'); return; }
+      else try { await login(false); } catch (e) { setStatus('login', e.message); if (interactive) UI.toast(e.message); return; }
     }
     if (!interactive && blocked()) { setStatus('wait'); schedule(5000); return; }
-    busy = true; setStatus('syncing');
+    busy = true;
     try {
       if (window.Editor && /^#\/edit\//.test(location.hash)) Editor.saveNow();
       const id = await ensureFile();
+      // 가벼운 확인: 드라이브 판 번호가 그대로이고 이 기기도 바뀐 게 없으면 내려받지 않아요
+      if (!interactive && !dirty && cfg.lastVersion && (await version(id)) === cfg.lastVersion) { setStatus('ok'); return; }
+      dirty = false; setStatus('syncing');
       let result;
       for (let tries = 0; tries < 3; tries++) {
         const v = await version(id);
@@ -165,8 +195,9 @@
         if (remoteChanged) {
           if (await version(id) !== v) continue; // 그 사이 다른 기기가 올렸으면 다시 받아서 합치기
           const body = JSON.stringify({ app: '정보, 창조 그리고 실천', format: 'ict-notes-sync', version: 2, savedAt: new Date().toISOString(), menus: result.menus, posts: result.posts, categories: result.categories, quotes: result.quotes, tombs: result.tombs });
-          await api(UP + '/files/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
-        }
+          const up = await (await api(UP + '/files/' + id + '?uploadType=media&fields=version', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })).json();
+          cfg.lastVersion = up.version;
+        } else cfg.lastVersion = v;
         if (localChanged) {
           await Store.applySynced(result.menus, result.posts, result.tombs, { categories: result.categories, quotes: result.quotes });
           if (window.App) { App.renderNav(); if (!/^#\/(edit|new)\//.test(location.hash)) App.go(); }
@@ -179,6 +210,7 @@
       if (result.conflicts) UI.toast(`다른 기기에서 같은 글을 고쳐서, 예전 판 ${result.conflicts}개를 휴지통에 보관했어요.`);
     } catch (e) {
       console.error(e);
+      dirty = true;
       if (e.login) setStatus('login'); else if (!navigator.onLine) setStatus('offline'); else setStatus('error', e.message);
       if (interactive && !e.login) UI.toast('동기화하지 못했어요: ' + e.message);
     } finally {
@@ -189,29 +221,40 @@
   function schedule(ms) { clearTimeout(timer); if (cfg.connected) timer = setTimeout(() => syncNow(false), ms); }
 
   // ---- 연결·끊기 ----
-  async function connect(clientId) {
-    cfg.clientId = (clientId || cfg.clientId || '').trim(); saveCfg();
+  async function connect(clientId, clientSecret) {
+    cfg.clientId = (clientId || cfg.clientId || '').trim();
+    if (DESK) cfg.clientSecret = (clientSecret || cfg.clientSecret || '').trim();
+    saveCfg();
     await login(true);
-    cfg.connected = true; cfg.base = {}; cfg.fileId = null; saveCfg();
+    cfg.connected = true; cfg.base = {}; cfg.fileId = null; cfg.lastVersion = null; dirty = true; saveCfg();
     await syncNow(true);
   }
   function disconnect() {
-    if (token && window.google && google.accounts) { try { google.accounts.oauth2.revoke(token, () => {}); } catch (_) {} }
-    token = null; cfg.connected = false; cfg.fileId = null; cfg.base = {}; saveCfg(); setStatus('off');
+    if (DESK) invoke('google_logout').catch(() => {});
+    else if (token && window.google && google.accounts) { try { google.accounts.oauth2.revoke(token, () => {}); } catch (_) {} }
+    token = null; cfg.connected = false; cfg.fileId = null; cfg.base = {}; cfg.lastVersion = null; saveCfg(); setStatus('off');
   }
 
   function start() {
-    Store.onChange(() => { if (cfg.connected && hasToken()) { setStatus('wait'); schedule(4000); } });
+    Store.onChange(() => { dirty = true; if (cfg.connected && (hasToken() || DESK)) { setStatus('wait'); schedule(1500); } });
     window.addEventListener('online', () => schedule(1000));
     window.addEventListener('offline', () => { if (cfg.connected) setStatus('offline'); });
     window.addEventListener('hashchange', () => { if (status === 'wait') schedule(1500); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(500); else if (cfg.connected && hasToken() && status === 'wait') syncNow(false); });
-    setInterval(() => { if (document.visibilityState === 'visible' && hasToken()) syncNow(false); }, 120000);
+    setInterval(() => { if (document.visibilityState === 'visible' && (hasToken() || DESK)) syncNow(false); }, CHECK_MS);
+    // 웹: 로그인이 끊긴 뒤 화면을 누르거나 글을 쓰면 조용히 다시 이어 붙여요
+    if (!DESK) ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, webSilent, { capture: true, passive: true }));
     setStatus(cfg.connected ? 'login' : 'off');
+    if (cfg.connected) {
+      if (DESK) schedule(800);
+      else if (cfg.clientId && isHttps()) loadGis().then(() => {
+        tokenClient = google.accounts.oauth2.initTokenClient({ client_id: cfg.clientId, scope: SCOPE, callback: (r) => { if (!r.error && google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) { takeToken(r); schedule(300); } }, error_callback: () => {} });
+      }).catch(() => {});
+    }
   }
 
   window.Sync = {
-    start, connect, disconnect, syncNow, isHttps, label,
+    start, connect, disconnect, syncNow, isHttps, label, isDesk: DESK,
     get status() { return status; }, get error() { return lastError; }, get cfg() { return cfg; },
     onStatus: (fn) => watchers.add(fn),
   };

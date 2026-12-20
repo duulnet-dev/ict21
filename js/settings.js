@@ -54,8 +54,13 @@
         <div class="panel-head"><div><h2>구글 드라이브 동기화</h2><p class="desc" style="margin:0">글은 언제나 이 기기에 먼저 저장되고, 연결하면 내 구글 드라이브의 「정보창조실천」 폴더와 자동으로 맞춰져요. 앱이 만든 파일만 다루고, 드라이브의 다른 파일은 건드리지 않아요.</p></div></div>
         ${Sync.cfg.connected ? `<p class="desc">상태: <b id="syncState">${esc(Sync.label())}</b>${Sync.cfg.lastSyncAt ? ' · 마지막 동기화 ' + UI.fmtLong(Sync.cfg.lastSyncAt) + ' ' + UI.fmtTime(Sync.cfg.lastSyncAt) : ''}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" id="driveSync">지금 동기화</button><button type="button" class="btn" id="driveOff">연결 끊기</button></div>
-          <p class="desc" style="margin:10px 0 0">구글 로그인은 약 1시간 유지돼요. 왼쪽 아래 「드라이브」 버튼이 빨간 점이면 한 번 눌러 다시 연결해 주세요.</p>`
+          ${Sync.isDesk && Sync.status === 'login' ? '<div style="margin-top:10px"><button type="button" class="btn primary" id="driveRelogin">구글 다시 로그인</button></div>' : ''}
+          <p class="desc" style="margin:10px 0 0">${Sync.isDesk ? '프로그램이 로그인을 계속 이어 가요. 고치면 바로 올리고, 켜져 있는 동안 15초마다 다른 기기의 변경을 확인해요.' : '고치면 바로 올리고, 화면이 켜져 있는 동안 15초마다 확인해요. 구글 로그인은 약 1시간 유지되고, 끊기면 화면을 누를 때 다시 이어 붙여요. 위쪽 「드라이브」 표시가 빨간색이면 한 번 눌러 주세요.'}</p>`
         : !Sync.isHttps() ? `<p class="desc" style="margin:0">지금은 파일로 연 앱이라 연결할 수 없어요. 구글 로그인은 인터넷 주소(https)로 연 앱에서만 돼요.</p>`
+        : Sync.isDesk ? `<ol class="drive-steps"><li>구글 클라우드에서 <b>「데스크톱 앱」</b> 종류로 만든 클라이언트 ID와 보안 비밀번호를 아래에 붙여 넣어요. (처음 한 번만)</li><li>「연결하기」를 누르면 평소 쓰는 브라우저에 구글 로그인 창이 떠요. 계정을 고르고 드라이브 권한에 체크해 주세요.</li><li>그다음부터는 프로그램이 알아서 로그인을 이어 가요.</li></ol>
+          <input class="drive-id" id="driveId" type="text" placeholder="클라이언트 ID (…apps.googleusercontent.com)" value="${esc(Sync.cfg.clientId)}" aria-label="OAuth 클라이언트 ID" spellcheck="false" autocomplete="off">
+          <input class="drive-id" id="driveSecret" type="password" placeholder="클라이언트 보안 비밀번호 (GOCSPX-…)" value="${esc(Sync.cfg.clientSecret || '')}" aria-label="클라이언트 보안 비밀번호" spellcheck="false" autocomplete="off" style="margin-top:8px">
+          <div style="margin-top:10px"><button type="button" class="btn primary" id="driveOn">연결하기</button></div>`
         : `<ol class="drive-steps"><li>구글 클라우드에서 만든 <b>OAuth 클라이언트 ID</b>를 아래 칸에 붙여 넣어요. (처음 한 번만)</li><li>「연결하기」를 누르고 구글 계정을 고른 뒤, 드라이브 권한에 체크해 주세요.</li><li>다른 기기에서도 같은 주소로 열어 같은 방법으로 연결하면 글이 맞춰져요.</li></ol>
           <input class="drive-id" id="driveId" type="text" placeholder="예: 1234567890-abc.apps.googleusercontent.com" value="${esc(Sync.cfg.clientId)}" aria-label="OAuth 클라이언트 ID" spellcheck="false" autocomplete="off">
           <div style="margin-top:10px"><button type="button" class="btn primary" id="driveOn">연결하기</button></div>`}
@@ -108,9 +113,13 @@
     const don = $('#driveOn'); if (don) don.onclick = async () => {
       const id = $('#driveId').value.trim();
       if (!/\.apps\.googleusercontent\.com$/.test(id)) { UI.toast('클라이언트 ID를 확인해 주세요. …apps.googleusercontent.com 으로 끝나요.'); return; }
-      try { await Sync.connect(id); UI.toast('구글 드라이브와 연결했어요.'); } catch (e) { UI.modal({ title: '연결하지 못했어요', text: e.message }); }
+      const sec = $('#driveSecret') ? $('#driveSecret').value.trim() : '';
+      if ($('#driveSecret') && !sec) { UI.toast('클라이언트 보안 비밀번호도 넣어 주세요.'); return; }
+      if (Sync.isDesk) { don.disabled = true; don.textContent = '브라우저에서 로그인해 주세요…'; }
+      try { await Sync.connect(id, sec); UI.toast('구글 드라이브와 연결했어요.'); } catch (e) { UI.modal({ title: '연결하지 못했어요', text: e.message }); }
       App.renderNav(); render(view, 'drive');
     };
+    const drl = $('#driveRelogin'); if (drl) drl.onclick = async () => { drl.disabled = true; drl.textContent = '브라우저에서 로그인해 주세요…'; try { await Sync.connect(); UI.toast('다시 연결했어요.'); } catch (e) { UI.modal({ title: '연결하지 못했어요', text: e.message }); } App.renderNav(); render(view, 'drive'); };
     const dsy = $('#driveSync'); if (dsy) dsy.onclick = async () => { await Sync.syncNow(true); render(view, 'drive'); };
     const doff = $('#driveOff'); if (doff) doff.onclick = async () => { if (await UI.confirm('드라이브 연결을 끊을까요?', '이 기기의 글은 그대로 남고, 드라이브의 파일도 지워지지 않아요. 다시 연결하면 이어서 맞춰져요.', '연결 끊기')) { Sync.disconnect(); render(view, 'drive'); } };
 
