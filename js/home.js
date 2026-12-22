@@ -18,7 +18,7 @@
   const iconOf = (m) => (m && (m.icon || ({ inbox: '📥' })[m.kind] || ({ '일기': '📔', '아이디어노트': '💡', '스크랩': '📎' })[m.name])) || '📁';
   const isMemo = (p) => p.menuId === Store.MEMO;
   const lockedMenu = (id) => { const m = Store.menu(id); return !!(m && m.locked); };
-  const hrefOf = (p) => isMemo(p) ? '#/memo/' + p.id : '#/edit/' + p.id;
+  const hrefOf = (p) => isMemo(p) ? '#/memo/' + p.id : p.menuId === Store.TODO ? '#/todo/i/' + p.id : '#/edit/' + p.id;
   const linkOf = (p) => p.url || ((/href="(https?:[^"]+)"/.exec(p.html || '') || [])[1]) || '';
   const isYT = (u) => /youtu\.?be/.test(u);
   function ago(iso) {
@@ -47,7 +47,7 @@
   }
   function metaOf(p, where) {
     const link = linkOf(p);
-    if (where) return isMemo(p) ? '메모장' : esc((Store.menu(p.menuId) || {}).name || '');
+    if (where) return isMemo(p) ? '메모장' : p.menuId === Store.TODO ? '할 일' + (p.done ? ' · 했어요' : '') : esc((Store.menu(p.menuId) || {}).name || '');
     if (link) return (isYT(link) ? '유튜브' : '사이트') + ' · ' + ago(p.createdAt);
     return ago(p.updatedAt || p.createdAt) + (p.kind === 'draw' ? ' · 그리기' : '');
   }
@@ -109,7 +109,7 @@
   }
 
   function renderHome(view) {
-    const visible = Store.state.posts.filter((p) => !p.deletedAt && !lockedMenu(p.menuId));
+    const visible = Store.state.posts.filter((p) => !p.deletedAt && !lockedMenu(p.menuId) && p.menuId !== Store.TODO);
     const recent = visible.filter((p) => !isMemo(p) && p.menuId !== Store.INBOX).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     const inbox = Store.postsOf(Store.INBOX, 'new');
     const stars = visible.filter((p) => p.starred).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -119,6 +119,7 @@
     view.innerHTML = `<div class="hello"><div class="l"><h1>${greet()}</h1><span class="d">${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]} · 수집함 ${inbox.length}개</span></div>
         <form class="cap" id="capForm"><span class="s" aria-hidden="true">✦</span><input id="capIn" type="text" autocomplete="off" placeholder="떠오른 생각이나 링크·사진을 붙여넣고 Enter" aria-label="수집함에 담기"><span class="kbd">Ctrl Alt J</span><button type="button" class="mic" id="capMic" aria-label="말로 입력">${IC('mic', 16)}</button><button type="submit" class="go">담기</button></form></div>
       ${quoteBand()}
+      ${Todo.homeCard()}
       ${sec('이어서 쓰기', recent.slice(0, 4), firstDoc ? '#/menu/' + firstDoc.id : '', '', '아직 쓴 글이 없어요. 위쪽 「+ 새 글」로 시작해 보세요.')}
       ${sec('수집함', inbox, '#/menu/' + Store.INBOX, '주말에 정리해요', '떠오르는 생각을 위 칸에 적고 Enter를 누르면 여기에 모여요.')}
       ${sec('별표', stars, '#/star', '', '글이나 메모에서 ☆를 누르면 여기에 모여요.', true)}
@@ -130,6 +131,7 @@
       const r = new FileReader(); r.onload = () => { const p = Store.newPost(Store.INBOX); Store.updatePost(p.id, { title: '붙여넣은 사진', html: `<p><img src="${r.result}"></p>`, quick: true }); UI.toast('사진을 수집함에 담았어요.'); App.renderNav(); renderHome(view); }; r.readAsDataURL(f);
     });
     $('#capMic').onclick = () => listen($('#capIn'));
+    Todo.bindHome(view, () => renderHome(view));
     $('#qband').addEventListener('click', (e) => {
       const b = e.target.closest('[data-q]'); if (!b) return;
       e.preventDefault(); e.stopPropagation();
@@ -317,7 +319,7 @@
       <div class="grid4">${list.length ? list.map((p) => card(p, true)).join('') : `<div class="empty4">${empty}</div>`}</div>`;
   }
   function renderStar(view) {
-    const list = Store.state.posts.filter((p) => !p.deletedAt && p.starred && !lockedMenu(p.menuId)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    const list = Store.state.posts.filter((p) => !p.deletedAt && p.starred && !lockedMenu(p.menuId) && p.menuId !== Store.TODO).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     cardsPage(view, '⭐ 보관함', '별표', list, '글이나 메모에서 ☆를 누르면 여기에 모여요.');
   }
   function renderSearch(view, q) {

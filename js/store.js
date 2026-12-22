@@ -71,6 +71,16 @@
     s.settings.quoteCatsSeeded = true;
   }
 
+  // 할 일 기본 분류(고정 id라 여러 기기에서 겹치지 않아요). 사용자가 고치고 지울 수 있어요.
+  const TODO = 'todo';
+  const TODO_CATS = [['정창실', '#6A5CFF'], ['wall4k', '#FF8A4C'], ['집안일', '#22B38A'], ['약속', '#E5484D']];
+  function seedTodoCategories(s) {
+    if (s.settings.todoCatsSeeded) return;
+    const t = '2026-12-22T00:00:00.000Z';
+    TODO_CATS.forEach(([name, color], i) => { const id = 'tc-' + i; if (!s.categories.some((c) => c.id === id) && !s.tombs[id]) s.categories.push({ id, menuId: TODO, parentId: null, name, color, order: i, createdAt: t, updatedAt: t }); });
+    s.settings.todoCatsSeeded = true;
+  }
+
   function normalize(s) {
     s.version = s.version || 1;
     s.menus = Array.isArray(s.menus) ? s.menus : [];
@@ -92,6 +102,7 @@
       const t = now(); s.menus.push({ id: INBOX, name: '수집함', kind: 'inbox', system: true, hidden: false, locked: false, order: 0, createdAt: t, updatedAt: t });
     }
     seedQuoteCategories(s);
+    seedTodoCategories(s);
     s.categories.forEach((c, i) => { if (c.order == null) c.order = i; if (c.parentId === undefined) c.parentId = null; });
     s.posts.forEach((p, i) => {
       if (p.order == null) p.order = i;
@@ -272,7 +283,7 @@
   function restorePosts(ids) {
     ids.forEach((id) => {
       const p = post(id); if (!p) return;
-      if (p.menuId !== MEMO && !menu(p.menuId)) {
+      if (p.menuId !== MEMO && p.menuId !== TODO && !menu(p.menuId)) {
         let m = menus().find((x) => x.name === p.deletedMenuName);
         if (!m) m = p.deletedMenuName ? addMenu(p.deletedMenuName) : menus()[0] || addMenu('일기');
         p.menuId = m.id;
@@ -302,6 +313,52 @@
     if (patch.text != null) { if (patch.text === p.text) delete patch.text; else Object.assign(patch, memoFields(patch.text)); }
     Object.assign(p, patch, { updatedAt: now() });
     save(); return p;
+  }
+
+  // ---- 할 일: menuId 'todo'로 글과 같은 목록에 저장(휴지통·검색·백업·동기화를 함께 씀) ----
+  // 필드: title, done, doneAt, due('YYYY-MM-DD'|''), time('HH:MM'|''), remind(분 전, -1=없음), repeat(null|{kind:'daily'|'weekdays'|'weekly'|'monthly'}),
+  //       starred, categoryId, subs[{id,t,done}], note, linkId(연결된 글 id), order
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const esc0 = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  function todoText(p) { return [p.title, ...(p.subs || []).map((x) => x.t), p.note].filter(Boolean).join('\n'); }
+  function todos() { return state.posts.filter((p) => p.menuId === TODO && !p.deletedAt); }
+  function newTodo(fields) {
+    const t = now(); const list = todos();
+    const p = Object.assign({ id: uid('t'), menuId: TODO, title: '', done: false, doneAt: null, due: '', time: '', remind: 10, repeat: null, starred: false, categoryId: null, subs: [], note: '', linkId: null, tags: [],
+      order: list.length ? Math.min(...list.map((x) => x.order || 0)) - 1 : 0, createdAt: t, updatedAt: t, deletedAt: null }, fields || {});
+    p.text = todoText(p); p.html = '<p>' + esc0(p.title) + '</p>';
+    state.posts.push(p); save(); return p;
+  }
+  function updateTodo(id, patch) {
+    const p = post(id); if (!p) return null;
+    Object.assign(p, patch, { updatedAt: now() });
+    p.text = todoText(p); p.html = '<p>' + esc0(p.title) + '</p>';
+    save(); return p;
+  }
+  // 반복 할 일의 다음 날짜
+  function nextDue(p) {
+    const r = p.repeat; if (!r) return '';
+    const base = p.due ? new Date(p.due + 'T00:00:00') : new Date(); const d = new Date(base);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const step = () => {
+      if (r.kind === 'daily') d.setDate(d.getDate() + 1);
+      else if (r.kind === 'weekdays') { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
+      else if (r.kind === 'weekly') d.setDate(d.getDate() + 7);
+      else if (r.kind === 'monthly') { const day = base.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    };
+    step(); while (d < today) step();
+    return ymd(d);
+  }
+  // 했어요/다시 할 일로. 반복 할 일은 했어요 하면 다음 날짜로 새 할 일이 생겨요(했던 건 완료에 남음)
+  function toggleTodo(id, done) {
+    const p = post(id); if (!p) return null;
+    const on = done == null ? !p.done : !!done;
+    updateTodo(id, { done: on, doneAt: on ? now() : null });
+    if (on && p.repeat && !p.spawned) {
+      p.spawned = true;
+      newTodo({ title: p.title, due: nextDue(p), time: p.time, remind: p.remind, repeat: p.repeat, starred: p.starred, categoryId: p.categoryId, note: p.note, linkId: p.linkId, tags: (p.tags || []).slice(), subs: (p.subs || []).map((x) => ({ id: uid('s'), t: x.t, done: false })), order: p.order });
+    }
+    return p;
   }
 
   // ---- 분류: 메뉴마다(메모장 'memo', 수집함 'inbox', 오늘의 명언 'quotes' 포함) 한 단계 하위 분류까지 ----
@@ -377,6 +434,7 @@
     menus, menu, addMenu, renameMenu, reorderMenus, deleteMenu,
     post, postsOf, trash, newPost, updatePost, reorderPosts, movePosts, copyPosts, trashPosts, restorePosts, purgePosts,
     search, replaceAll, applySynced, MEMO, MEMO_COLORS, memos, newMemo, updateMemo,
+    TODO, todos, newTodo, updateTodo, toggleTodo, nextDue, ymd,
     INBOX, QUOTES, category, categoriesOf, categoryTree, addCategory, updateCategory, reorderCategories, moveCategory, deleteCategory, setCategory, inCategory,
     quotes, addQuote, updateQuote,
   };

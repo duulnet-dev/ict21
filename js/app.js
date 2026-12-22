@@ -32,17 +32,21 @@
     const r = route || '#/';
     const item = (href, icon, name, count, on, expandable, open, extra) => `<a class="ni${on ? ' on' : ''}${open && !on ? ' open' : ''}" href="${href}"${extra || ''}>${expandable ? CHEV(open) : '<span class="sp"></span>'}<span class="e" aria-hidden="true">${icon}</span><span class="n">${esc(name)}</span>${count ? `<span class="c">${count}</span>` : ''}</a>`;
     const menus = Store.menus().filter((m) => !m.hidden);
+    let todoDone = false;
+    const todoItem = () => item('#/todo', '✅', '할 일', Todo.todayLeft() || '', r.startsWith('#/todo'), false);
     let html = item('#/', '🏠', '홈', '', r === '#/', false);
     menus.forEach((m) => {
       const posts = Store.postsOf(m.id);
       const open = cur.menuId === m.id && !m.locked;
       const on = r === '#/menu/' + m.id;
       html += `<div data-sort-id="${m.id}">${item(m.locked ? '#/menu/' + m.id : '#/menu/' + m.id, Home.iconOf(m), m.name, posts.length || '', on, !m.locked, open)}${open ? tree(m.id, cur, posts) : ''}</div>`;
+      if (m.kind === 'inbox') { html += todoItem(); todoDone = true; }
     });
+    if (!todoDone) html = html.replace(/^(<a[^>]*>.*?<\/a>)/, (x) => x + todoItem());
     const memos = Store.memos();
     const memoOpen = cur.menuId === Store.MEMO;
     html += item('#/memo', '🗒️', '메모장', memos.length || '', r === '#/memo', true, memoOpen) + (memoOpen ? tree(Store.MEMO, cur, memos) : '');
-    const stars = Store.state.posts.filter((p) => !p.deletedAt && p.starred && !(Store.menu(p.menuId) || {}).locked).length;
+    const stars = Store.state.posts.filter((p) => !p.deletedAt && p.starred && p.menuId !== Store.TODO && !(Store.menu(p.menuId) || {}).locked).length;
     html += item('#/star', '⭐', '별표', stars || '', r === '#/star', false);
     html += item('#/quotes', '✨', '오늘의 명언', '', r.startsWith('#/quotes'), false);
     html += item('#/settings/trash', '🗑️', '휴지통', Store.trash().length || '', r === '#/settings/trash', false);
@@ -97,6 +101,7 @@
     const prev = route; route = location.hash || '#/';
     if (!keep && (prev.startsWith('#/edit/') || prev.startsWith('#/new/'))) Editor.leave();
     if (prev.startsWith('#/memo') && !(location.hash || '').startsWith('#/memo')) Memo.leave();
+    if (prev.startsWith('#/todo') && !(location.hash || '').startsWith('#/todo')) Todo.leave();
     $('#app').classList.remove('side-open');
     // 일기: 들어갈 때 따로 4자리, 나가면 다시 잠금
     if (inDiary(route)) {
@@ -116,6 +121,7 @@
     else if (parts[0] === 'search') Home.renderSearch(view, decodeURIComponent(parts.slice(1).join('/')));
     else if (parts[0] === 'star') Home.renderStar(view);
     else if (parts[0] === 'quotes') Home.renderQuotes(view);
+    else if (parts[0] === 'todo') Todo.render(view, parts[1], parts[2]);
     else Home.renderHome(view);
     renderNav();
   }
@@ -150,6 +156,7 @@
     Sync.onStatus(paintSync); paintSync();
     $('#syncBtn').onclick = () => (Sync.cfg.connected ? Sync.syncNow(true) : (location.hash = '#/settings/sync'));
     go();
+    Todo.start();
     // 상주 프로그램: 바깥 링크는 브라우저로, 빠른 기록·포스트잇에서 「열기」를 누르면 그 화면으로
     Desk.catchLinks();
     Desk.listen('go', (hash) => { if (hash && hash !== location.hash) location.hash = hash; });
@@ -158,6 +165,7 @@
       if (!info || !info.external) return;
       renderNav();
       if (route.startsWith('#/edit/') || route.startsWith('#/new/') || document.querySelector('.modal-back, .cm-back')) return;
+      if (route.startsWith('#/todo') && document.activeElement && document.activeElement.closest('.tdpage') && document.activeElement.matches('input,textarea,select')) return;
       const y = window.scrollY; go(true); window.scrollTo(0, y);
     });
     if (Desk.isApp) document.documentElement.classList.add('in-app');

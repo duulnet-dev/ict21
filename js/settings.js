@@ -25,7 +25,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap">${tsel.size ? `<button type="button" class="btn small" id="tRestoreSel">선택 복원 (${tsel.size})</button><button type="button" class="btn small danger" id="tPurgeSel">선택 영구 삭제</button>` : ''}
           <button type="button" class="btn danger" id="emptyTrash" ${trash.length ? '' : 'disabled'}>휴지통 비우기</button></div></div>
         ${trash.length ? trash.map((p) => `<div class="trash-row"><input type="checkbox" class="chk" data-tsel="${p.id}" ${tsel.has(p.id) ? 'checked' : ''} aria-label="선택">
-          <div class="grow"><div>${esc(p.title || (p.menuId === Store.MEMO ? '빈 메모' : '제목 없음'))}</div><div class="m">${p.menuId === Store.MEMO ? '메모장' : esc((Store.menu(p.menuId) || {}).name || p.deletedMenuName || '삭제된 메뉴')} · ${UI.fmtShort(p.deletedAt)} 삭제</div></div>
+          <div class="grow"><div>${esc(p.title || (p.menuId === Store.MEMO ? '빈 메모' : '제목 없음'))}</div><div class="m">${p.menuId === Store.MEMO ? '메모장' : p.menuId === Store.TODO ? '할 일' : esc((Store.menu(p.menuId) || {}).name || p.deletedMenuName || '삭제된 메뉴')} · ${UI.fmtShort(p.deletedAt)} 삭제</div></div>
           <button type="button" class="btn small" data-restore="${p.id}" style="background:var(--accent-soft);border-color:transparent;color:var(--accent-dark)">복원</button>
           <button type="button" class="btn small" data-purge="${p.id}" style="border:0;color:var(--danger)">영구 삭제</button></div>`).join('') : '<p class="desc" style="margin:0">휴지통이 비어 있어요.</p>'}
       </section>

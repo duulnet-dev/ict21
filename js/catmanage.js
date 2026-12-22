@@ -3,7 +3,7 @@
   const { esc, $, $$ } = UI;
   const COLORS = ['#6A5CFF', '#3D8BFF', '#22B38A', '#FF8A4C', '#E5A800', '#E5484D', '#8A63FF', '#B8BBD0'];
   const tabsOf = () => Store.menus().filter((m) => !m.hidden).map((m) => ({ id: m.id, name: m.name, icon: Home.iconOf(m) }))
-    .concat([{ id: Store.MEMO, name: '메모장', icon: '🗒️' }, { id: Store.QUOTES, name: '오늘의 명언', icon: '✨' }]);
+    .concat([{ id: Store.TODO, name: '할 일', icon: '✅' }, { id: Store.MEMO, name: '메모장', icon: '🗒️' }, { id: Store.QUOTES, name: '오늘의 명언', icon: '✨' }]);
   const itemsOf = (menuId) => (menuId === Store.QUOTES ? Store.quotes() : Store.state.posts.filter((p) => p.menuId === menuId && !p.deletedAt));
 
   function open(menuId, onDone, addNow) {

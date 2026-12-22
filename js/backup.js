@@ -40,12 +40,15 @@ ${UI.BG_CSS}
   }
   function readableHtml(menus, posts, title) {
     const memoList = posts.filter((p) => p.menuId === Store.MEMO).sort((a, b) => (b.pinned - a.pinned) || b.updatedAt.localeCompare(a.updatedAt));
+    const todoList = posts.filter((p) => p.menuId === Store.TODO).sort((a, b) => (a.done - b.done) || (a.due || '9').localeCompare(b.due || '9'));
+    const todoLi = (p) => `<li style="margin:4px 0">${p.done ? '☑' : '☐'} ${esc(p.title || '')}${p.due ? ` <span class="when" style="display:inline">· ${esc(p.due)}${p.time ? ' ' + esc(p.time) : ''}</span>` : ''}${(p.subs || []).length ? `<ul>${p.subs.map((x) => `<li>${x.done ? '☑' : '☐'} ${esc(x.t)}</li>`).join('')}</ul>` : ''}${p.note ? `<div class="when" style="white-space:pre-wrap">${esc(p.note)}</div>` : ''}</li>`;
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <link rel="stylesheet" href="${esc(UI.fontUrl(UI.postFonts(posts)))}"><style>${READ_CSS}</style></head><body><main>
 <h1 class="app">정보, 창조 그리고 실천</h1><div class="sub">${esc(title)} · ${UI.fmtLong(new Date().toISOString())} ${UI.fmtTime(new Date().toISOString())}</div>
-<nav>${menus.map((m, i) => `<a href="#m${i}">${esc(m.name)}</a>`).join('')}${memoList.length ? '<a href="#memo">메모장</a>' : ''}</nav>
+<nav>${menus.map((m, i) => `<a href="#m${i}">${esc(m.name)}</a>`).join('')}${memoList.length ? '<a href="#memo">메모장</a>' : ''}${todoList.length ? '<a href="#todo">할 일</a>' : ''}</nav>
 ${menus.map((m, i) => { const list = posts.filter((p) => p.menuId === m.id).sort((a, b) => a.order - b.order); return `<h2 class="menu" id="m${i}">${esc(m.name)}</h2>${list.map(postArticle).join('') || '<p class="sub">글이 없어요.</p>'}`; }).join('')}
 ${memoList.length ? `<h2 class="menu" id="memo">메모장</h2><div class="memos">${memoList.map((p) => `<div class="memo" style="background:${(Memo.COLORS[p.color] || Memo.COLORS.paper)[1]}">${p.pinned ? '📌 ' : ''}${p.starred ? '★ ' : ''}<div class="t">${esc(p.text || '')}</div><div class="when">${UI.fmtLong(p.updatedAt)}</div></div>`).join('')}</div>` : ''}
+${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-style:none;padding:0">${todoList.map(todoLi).join('')}</ul>` : ''}
 </main></body></html>`;
   }
 

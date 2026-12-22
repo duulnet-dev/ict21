@@ -16,7 +16,7 @@
     const menus = Store.menus().filter((m) => !m.hidden && !m.locked);
     const inbox = menus.find((m) => m.id === Store.INBOX);
     const idea = menus.find((m) => m.name === '아이디어노트');
-    const main = [inbox && { id: inbox.id, name: '수집함' }, { id: Store.MEMO, name: '메모장' }, idea && { id: idea.id, name: idea.name }].filter(Boolean);
+    const main = [inbox && { id: inbox.id, name: '수집함' }, { id: Store.MEMO, name: '메모장' }, { id: Store.TODO, name: '✅ 할 일' }, idea && { id: idea.id, name: idea.name }].filter(Boolean);
     const rest = menus.filter((m) => m.id !== Store.INBOX && (!idea || m.id !== idea.id)).map((m) => ({ id: m.id, name: m.name }));
     return { main, rest };
   }
@@ -28,6 +28,28 @@
       + (rest.length ? `<label class="tp more${restOn ? ' on' : ''}"><span>${restOn ? esc(restOn.name) : '다른 곳'} ▾</span><select id="qMore" aria-label="다른 곳"><option value="">다른 곳…</option>${rest.map((t) => `<option value="${t.id}"${t.id === target ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : '');
     $$('[data-to]').forEach((b) => { b.onclick = () => { target = b.dataset.to; localStorage.setItem(LS, target); paintTargets(); ed && ed.commands.focus(); }; });
     const mo = $('#qMore'); if (mo) mo.onchange = () => { if (mo.value) { target = mo.value; localStorage.setItem(LS, target); paintTargets(); } };
+    $('#qSave').textContent = target === Store.TODO ? '할 일에 담기' : '담기';
+    paintFound();
+  }
+
+  /* 할 일: 줄마다 할 일 하나, 날짜·시간·반복·#분류를 알아서 찾아요 */
+  const K = window.TodoKit;
+  function todoLines() { return plain(ed ? ed.getHTML() : '').split('\n').map((l) => l.replace(/^[-*•☐☑\s]+/, '').trim()).filter(Boolean); }
+  function paintFound() {
+    const box = $('#qFound'); if (!box) return;
+    if (target !== Store.TODO || !ed) { box.hidden = true; return; }
+    const lines = todoLines(); const cats = Store.categoriesOf(Store.TODO);
+    const r = lines.length ? K.parse(lines[0], cats) : null;
+    const bits = [];
+    if (r && r.due) bits.push(`<span class="fp">${K.ic('cal', 13, '#6A5CFF')}${esc(K.dueLabel(r.due, true))}</span>`);
+    if (r && r.time) bits.push(`<span class="fp">${K.ic('clock', 13, '#6A5CFF')}${esc(K.timeLabel(r.time))}</span>`);
+    if (r && r.repeat) bits.push(`<span class="fp">${K.ic('rep', 13, '#6A5CFF')}${esc(K.repeatLabel(r))}</span>`);
+    const c = r && r.categoryId && Store.category(r.categoryId);
+    if (c) bits.push(`<span class="fc" style="--c:${esc(c.color)}"><i></i>${esc(c.name)}</span>`);
+    box.hidden = false;
+    box.innerHTML = lines.length > 1 ? `<span class="lb">할 일 ${lines.length}개로 나눠 담아요</span>${bits.join('')}<span class="grow"></span><span class="hint">한 줄에 하나씩</span>`
+      : bits.length ? `<span class="lb">알아서 넣었어요</span>${bits.join('')}<span class="grow"></span><span class="hint">예) 내일 3시 · 매주 월요일 · #약속</span>`
+      : `<span class="lb">날짜 없이 담아요</span><span class="grow"></span><span class="hint">예) 내일 3시 치과 #약속</span>`;
   }
 
   /* 편집 도구 */
@@ -120,7 +142,7 @@
       handleKeyDown: (v, e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); return true; } return false; },
       handleClickOn: (v, pos, node, npos, e) => { const a = e.target.closest && e.target.closest('a[href^="http"]'); if (a && (e.ctrlKey || e.metaKey)) { Desk.openUrl(a.href); return true; } return false; },
     },
-    onSelectionUpdate: paintTools, onTransaction: paintTools,
+    onSelectionUpdate: paintTools, onTransaction: paintTools, onUpdate: () => paintFound(),
   });
 
   /* 담기 */
@@ -137,6 +159,17 @@
     let title = firstLine.slice(0, 60);
     if (!title && url) { try { title = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { title = url.slice(0, 60); } }
     if (!title) title = rich ? (/<table/i.test(html) ? '붙여넣은 표' : '붙여넣은 그림') : '빠른 기록';
+    if (target === Store.TODO) {
+      const lines = todoLines(); const cats = Store.categoriesOf(Store.TODO);
+      lines.forEach((l) => {
+        const r = K.parse(l, cats);
+        Store.newTodo({ title: r.title || l, due: r.due || (r.repeat ? Store.ymd(new Date()) : ''), time: r.time, repeat: r.repeat, categoryId: r.categoryId, tags: r.tags });
+      });
+      await Store.save(true);
+      ed.commands.clearContent(); toast(lines.length > 1 ? `할 일 ${lines.length}개를 담았어요.` : '할 일에 담았어요.'); paintFound();
+      setTimeout(hide, 500);
+      return;
+    }
     if (target === Store.MEMO) {
       const m = Store.newMemo(text || title, { v2: true, color: 'butter' });
       const rest = html.replace(/^<p>[\s\S]*?<\/p>/, (p) => (plain(p) === firstLine || plain(p).startsWith(firstLine) ? '' : p));

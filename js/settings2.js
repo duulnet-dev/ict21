@@ -23,7 +23,7 @@
         <button type="button" class="ib" data-ren="${m.id}" title="이름 바꾸기">${IC('edit', 15)}</button><button type="button" class="ib" data-delm="${m.id}" title="지우기" ${fixed ? 'disabled' : ''}>${IC('trash', 15)}</button></div>`;
     };
     const fixedRow = (e, name, menuId) => `<div class="srow"><span class="grip" style="opacity:.3">${IC('grip', 16)}</span><span class="e">${e}</span><span class="nm">${name} <small>기본 메뉴</small></span><span class="ct">분류 ${Store.categoriesOf(menuId).length}</span><span class="sm" style="visibility:hidden">보이기</span>${toggle(true, 'disabled aria-label="항상 보여요"')}<button type="button" class="ib" disabled>${IC('edit', 15)}</button><button type="button" class="ib" disabled>${IC('trash', 15)}</button></div>`;
-    return `<div id="sMenus">${menus.map(row).join('')}</div>${fixedRow('🗒️', '메모장', Store.MEMO)}${fixedRow('✨', '오늘의 명언', Store.QUOTES)}`;
+    return `<div id="sMenus">${menus.map(row).join('')}</div>${fixedRow('✅', '할 일', Store.TODO)}${fixedRow('🗒️', '메모장', Store.MEMO)}${fixedRow('✨', '오늘의 명언', Store.QUOTES)}`;
   }
   function menusTab() {
     return `<section class="scard"><div class="sh"><div><b>메뉴 관리</b><div class="d">끌어서 순서를 바꾸고, 쓰지 않는 메뉴는 숨겨요.</div></div><span class="grow"></span><button type="button" class="bt-d" id="sNew" style="height:34px;padding:0 12px">+ 새 메뉴</button></div>${menuRows()}</section>

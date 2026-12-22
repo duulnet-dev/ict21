@@ -33,13 +33,27 @@
   const pinBall = '<div class="pinball" aria-hidden="true"><i></i></div>';
   const newBox = (ph) => `<input class="snew" id="sNew" placeholder="${ph}" aria-label="새 메모" autocomplete="off">`;
 
-  /* A · 종이 */
-  function paper(ms) {
-    const d = new Date();
-    const first = ms.find((m) => m.pinned && !m.done);
-    return `${pinBall}<div class="ppaper"><div class="ph"><span class="pt">오늘 할 일</span><span class="pd">${d.getMonth() + 1}.${d.getDate()} ${DAYS[d.getDay()]}</span></div>
-      <div class="plist">${ms.map((m) => `<div class="pr${m.done ? ' done' : ''}" data-id="${m.id}"><button type="button" class="ckb" data-act="done" aria-label="${m.done ? '다시 할 일로' : '했어요'}">${ck(m.done, '#3A3320', '#3A3320')}</button><span class="tx"><span class="tt" data-act="edit">${esc(titleOf(m))}</span>${linkHtml(linkOf(m))}</span>${m.pinned ? `<button type="button" class="pn" data-act="pin" aria-label="고정 풀기">${IC('pin', 12, 2, 'currentColor', 'currentColor')}</button>` : ''}</div>`).join('')}
-      ${newBox('＋ 적고 Enter')}</div>${first ? '' : ''}</div>`;
+  /* A · 종이: 오늘 할 일(할 일 메뉴) */
+  const K = window.TodoKit;
+  function todayTodos() {
+    const today = new Date().toDateString();
+    return Store.todos().filter((p) => (!p.done && p.due && K.diffDays(p.due) <= 0) || (p.done && p.doneAt && new Date(p.doneAt).toDateString() === today && (!p.due || K.diffDays(p.due) <= 0)))
+      .sort((a, b) => (a.done - b.done) || (K.diffDays(a.due) - K.diffDays(b.due)) || ((a.time ? 0 : 1) - (b.time ? 0 : 1)) || (a.time || '').localeCompare(b.time || '') || ((a.order || 0) - (b.order || 0)));
+  }
+  function todoMeta(p) {
+    const bits = [];
+    if (K.diffDays(p.due) < 0) bits.push(`<span style="color:#C2410C">${esc(K.dueLabel(p.due))}</span>`);
+    if (p.time) bits.push(esc(K.timeLabel(p.time)));
+    if (p.repeat) bits.push(esc(K.repeatLabel(p)));
+    if ((p.subs || []).length) bits.push(`${p.subs.filter((x) => x.done).length}/${p.subs.length}`);
+    if (p.starred) bits.push('★');
+    return bits.join(' · ');
+  }
+  function paper() {
+    const d = new Date(); const ts = todayTodos(); const done = ts.filter((p) => p.done).length;
+    return `${pinBall}<div class="ppaper"><div class="ph"><span class="pt">오늘 할 일</span><span class="pd">${d.getMonth() + 1}.${d.getDate()} ${DAYS[d.getDay()]}${ts.length ? ` · ${done}/${ts.length}` : ''}</span></div>
+      <div class="plist">${ts.length ? ts.map((p) => { const meta = todoMeta(p); return `<div class="pr${p.done ? ' done' : ''}" data-id="${p.id}" data-kind="todo"><button type="button" class="ckb" data-act="done" aria-label="${p.done ? '다시 할 일로' : '했어요'}">${ck(p.done, '#3A3320', '#3A3320')}</button><span class="tx"><span class="tt" data-act="edit">${esc(p.title || '제목 없음')}</span>${meta ? `<span class="pm">${meta}</span>` : ''}</span></div>`; }).join('') : '<div class="pempty">오늘 할 일이 없어요.<br>아래에 적고 Enter를 누르면 추가돼요.</div>'}
+      ${newBox('＋ 할 일 적고 Enter')}</div></div>`;
   }
   /* B · 유리 */
   function glass(ms) {
@@ -82,6 +96,12 @@
     box.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.isComposing) return;
       e.preventDefault(); const v = box.value.trim(); if (!v) return;
+      if (skin() === 'paper') {
+        const r = K.parse(v, Store.categoriesOf(Store.TODO));
+        Store.newTodo({ title: r.title || v, due: r.due || Store.ymd(new Date()), time: r.time, repeat: r.repeat, categoryId: r.categoryId, tags: r.tags });
+        if (r.due && K.diffDays(r.due) > 0) toast(`${K.dueLabel(r.due)} 할 일로 넣었어요.`);
+        render(); const nb0 = $('#sNew'); if (nb0) nb0.focus(); return;
+      }
       const m = Store.newMemo(v, { v2: true, color: 'butter' }); Store.updatePost(m.id, { title: v.slice(0, 60), html: '<p></p>', text: v, v2: true });
       pref.page = 0; keep(); render(); const nb = $('#sNew'); if (nb) nb.focus();
     });
@@ -94,7 +114,8 @@
     const m = Store.post(row.dataset.id); if (!m) return;
     const slot = $('[data-act="edit"]', row); if (!slot) return;
     editing = m.id;
-    const v1 = !m.v2;
+    const isTodo = m.menuId === Store.TODO;
+    const v1 = !m.v2 && !isTodo;
     const val = v1 ? (m.text || '') : titleOf(m);
     slot.outerHTML = v1 ? `<textarea class="sedit" aria-label="메모 고치기">${esc(val)}</textarea>` : `<input class="sedit" aria-label="메모 제목 고치기" value="${esc(val)}">`;
     const inp = $('.sedit', row); inp.focus(); const L = inp.value.length; inp.setSelectionRange(L, L);
@@ -102,7 +123,8 @@
     const done = (save) => {
       if (editing !== m.id) return; editing = null;
       const v = inp.value.replace(/\s+$/, '');
-      if (save && v && v !== val) { if (v1) Store.updateMemo(m.id, { text: v }); else Store.updatePost(m.id, { title: v.slice(0, 60), text: (v + '\n' + bodyOf(m)).trim() }); }
+      if (save && v && v !== val && isTodo) Store.updateTodo(m.id, { title: v.slice(0, 200) });
+      else if (save && v && v !== val) { if (v1) Store.updateMemo(m.id, { text: v }); else Store.updatePost(m.id, { title: v.slice(0, 60), text: (v + '\n' + bodyOf(m)).trim() }); }
       render();
     };
     inp.addEventListener('blur', () => done(true));
@@ -115,7 +137,8 @@
     const row = e.target.closest('[data-id]'); if (!row || editing) return;
     const a = e.target.closest('[data-act]'); if (!a) return;
     const m = Store.post(row.dataset.id); if (!m) return;
-    if (a.dataset.act === 'done') { Store.updatePost(m.id, { done: !m.done }); render(); }
+    if (a.dataset.act === 'done' && m.menuId === Store.TODO) { Store.toggleTodo(m.id); render(); }
+    else if (a.dataset.act === 'done') { Store.updatePost(m.id, { done: !m.done }); render(); }
     else if (a.dataset.act === 'pin') { Store.updatePost(m.id, { pinned: !m.pinned }); render(); }
     else if (a.dataset.act === 'edit') startEdit(row);
     else if (a.dataset.act === 'openmain') openMain('#/memo/' + m.id);
@@ -123,7 +146,7 @@
   $('#sBody').addEventListener('contextmenu', (e) => {
     const row = e.target.closest('[data-id]'); if (!row) return; e.preventDefault();
     const m = Store.post(row.dataset.id);
-    if (window.confirm(`「${titleOf(m)}」 메모를 휴지통으로 옮길까요?`)) { Store.trashPosts([m.id]); toast('휴지통으로 옮겼어요.'); render(); }
+    if (window.confirm(`「${titleOf(m)}」 ${m.menuId === Store.TODO ? '할 일' : '메모'}를 휴지통으로 옮길까요?`)) { Store.trashPosts([m.id]); toast('휴지통으로 옮겼어요.'); render(); }
   });
   // 겹친 종이: 옆으로 밀어서 넘기기
   let sx = null;
@@ -140,7 +163,7 @@
   $('#sSkin').onclick = (e) => { e.stopPropagation(); $('#sSkins').hidden = !$('#sSkins').hidden; };
   $('#sSkins').onclick = async (e) => { const b = e.target.closest('[data-skin]'); if (!b) return; Store.state.settings.stickySkin = b.dataset.skin; await Store.save(true); $('#sSkins').hidden = true; render(); };
   document.addEventListener('click', (e) => { if (!e.target.closest('#sSkins,#sSkin,#gMore')) $('#sSkins').hidden = true; });
-  $('#sOpen').onclick = () => openMain('#/memo');
+  $('#sOpen').onclick = () => openMain(skin() === 'paper' ? '#/todo' : '#/memo');
   $('#sClose').onclick = () => (Desk.isApp ? Desk.invoke('hide_me') : toast('프로그램에서는 숨겨져요. Ctrl+Alt+M으로 다시 열어요.'));
 
   // 암호를 켜 두었으면 포스트잇도 열 때마다 묻습니다
