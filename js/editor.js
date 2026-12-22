@@ -8,7 +8,7 @@
   const BGS = [['none', '없음'], ['line', '줄'], ['grid', '모눈'], ['manuscript', '원고지']];
   const BG_SIZE_LABEL = [['s', '작게'], ['m', '보통'], ['l', '크게']];
   const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48];
-  const SPACING = [['', '기본'], ['1', '1.0'], ['1.3', '1.3'], ['1.6', '1.6'], ['2', '2.0'], ['2.5', '2.5'], ['3', '3.0']];
+  const SPACING = [['', '1.6 (기본)'], ['1', '1.0'], ['1.3', '1.3'], ['1.5', '1.5'], ['1.8', '1.8'], ['2', '2.0'], ['2.5', '2.5'], ['3', '3.0']];
   const ICON = {
     undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3',
     left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10',
@@ -108,7 +108,8 @@
         <label class="where">${esc(Home.iconOf(m0))} <select id="edMenu" aria-label="메뉴">${menus.map((m) => `<option value="${m.id}" ${m.id === post.menuId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>${cat0 ? ` › ${esc(cat0.name)}` : ''}</label>
         <span class="grow"></span>
         <span class="sv" id="edStatus">${post.updatedAt !== post.createdAt ? '✓ 자동 저장됨 · ' + UI.fmtTime(post.updatedAt) : ''}</span>
-        <button type="button" class="db" id="edExport">내보내기 ▾</button>
+        <button type="button" class="db" id="edPdf" data-save="pdf" title="PDF로 저장">PDF 저장</button>
+        <button type="button" class="db" id="edDoc" data-save="docx" title="워드·한글에서 열리는 문서(DOCX)로 저장">DOC 저장</button>
         <button type="button" class="db sq" id="edDelete" aria-label="휴지통으로" title="휴지통으로">🗑️</button>
         <button type="button" class="db sq" id="edLockNow" aria-label="잠그기" title="지금 잠그기">🔒</button>
         <button type="button" class="dgo" id="edDone">완료</button>
@@ -126,7 +127,7 @@
             + `<label class="rb rc" title="형광펜" style="min-width:44px"><span class="cv">🖍<i id="hlBar" style="background:#FFE25C"></i></span> ▾<input type="color" id="hlColor" value="#FFE25C" aria-label="형광펜"></label>`
             + B('data-act="clearColor"', '<span style="font-size:11px">색 지움</span>', '색 지우기', 48), '꾸미기')}
           ${G(B('data-align="left"', AL('left'), '왼쪽') + B('data-align="center"', AL('center'), '가운데') + B('data-align="right"', AL('right'), '오른쪽') + B('data-align="justify"', AL('justify'), '양쪽')
-            + `<select class="rd" id="edSpacing" aria-label="줄간격" style="width:104px">${SPACING.map(([v, l]) => `<option value="${v}">줄간격 ${l}</option>`).join('')}</select>`, '문단')}
+            + `<select class="rd" id="edSpacing" aria-label="줄간격" style="width:128px">${SPACING.map(([v, l]) => `<option value="${v}">줄간격 ${l}</option>`).join('')}</select>`, '문단')}
           ${G(B('data-act="bullet" data-node="bulletList"', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>', '점 목록')
             + B('data-act="ordered" data-node="orderedList"', '<span style="font-size:12px;font-weight:700">1.</span>', '번호 목록') + B('data-act="task" data-node="taskList"', '☑', '할 일 목록')
             + B('data-act="indent"', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M10 12h10M10 18h10M4 10l3 3-3 3"/></svg>', '들여쓰기'), '목록')}
@@ -143,6 +144,7 @@
         </div>
         <div class="rpane" data-rp="3">
           ${G(BGS.map(([k, l]) => `<button type="button" class="rb bg-pick" data-bg="${k}" aria-pressed="false" style="min-width:58px"><i class="bg-${k}"></i>${l}</button>`).join(''), '종이 배경')}
+          ${G(B('data-save="pdf"', '📄 <span class="t">PDF 저장</span>', 'PDF로 저장', 92) + B('data-save="docx"', '📝 <span class="t">DOC 저장</span>', '워드·한글에서 열리는 문서(DOCX)로 저장', 96), '문서로 저장')}
           ${G(`<div class="rseg">${BG_SIZE_LABEL.map(([k, l]) => `<button type="button" data-bgsize="${k}" aria-pressed="false">${l}</button>`).join('')}</div>`, '배경 칸 크기')}
         </div>
         <div class="rpane" data-rp="4">
@@ -154,15 +156,15 @@
       <div class="dmain">
         <aside class="dleft" id="dLeft"><div class="h">목차</div><div id="dOutline"></div>
           <div class="info"><div class="h" style="margin:0">이 문서</div><div>📁 ${esc(m0.name || '')}${cat0 ? ' › ' + esc(cat0.name) : ''}</div><div>🏷️ ${(post.tags || []).length ? post.tags.map((t) => '#' + esc(t)).join(' ') : '태그 없음'}</div><div>🕘 ${UI.fmtLong(post.createdAt)}</div></div></aside>
-        <main class="dcenter" id="dCenter"><div class="ruler"><div class="m"></div>${Array.from({ length: 57 }, (_, i) => `<i style="left:${i * 12}px;height:${i % 5 === 0 ? 8 : 4}px"></i>`).join('')}<i class="tl"></i><i class="tr"></i></div>
-          <div class="pagew" id="pageW"><div class="paper" id="paper">
+        <main class="dcenter" id="dCenter"><div class="ruler"><div class="m"></div>${Array.from({ length: 67 }, (_, i) => `<i style="left:${i * 12}px;height:${i % 5 === 0 ? 8 : 4}px"></i>`).join('')}<i class="tl"></i><i class="tr"></i></div>
+          <div class="pagew" id="pageW"><div class="paper" id="paper"><div id="sheets" aria-hidden="true"></div>
             <input class="title" id="edTitle" type="text" placeholder="제목" value="${esc(post.title)}" aria-label="제목">
             <div class="when">${d0.getFullYear()}년 ${d0.getMonth() + 1}월 ${d0.getDate()}일${Store.state.settings.userName ? ' · ' + esc(Store.state.settings.userName) : ''}${(post.tags || []).map((t) => ` · <span style="color:#5546E8">#${esc(t)}</span>`).join('')}</div>
             <div id="editorHost"></div></div></div></main>
         <aside class="dright" id="dRight"><div class="h">쪽</div><div id="dThumbs"></div>
           <div class="bgbox"><div class="h" style="margin:0 0 8px">종이 배경</div><div class="bgp">${BGS.map(([k, l]) => `<button type="button" class="pill" data-bg2="${k}">${l}</button>`).join('')}</div></div></aside>
       </div>
-      <div class="dstat"><span id="stPage">1 / 1쪽</span><span id="stChars">글자 0</span><span class="sdraw" id="stDraw"></span><span>A4 · 여백 보통</span><span class="grow"></span><span>한글 입력</span><span class="zs">− <input type="range" id="zoomR" min="50" max="200" step="10" value="100" aria-label="확대"> + <b id="zoomV2">100%</b></span></div>
+      <div class="dstat"><span id="stPage">1 / 1쪽</span><span id="stChars">글자 0</span><span class="sdraw" id="stDraw"></span><span>A4 · 여백 25.4mm</span><span class="grow"></span><span>한글 입력</span><span class="zs">− <input type="range" id="zoomR" min="50" max="200" step="10" value="100" aria-label="확대"> + <b id="zoomV2">100%</b></span></div>
     </div>`;
     paper = $('#paper'); tools = $('#edTools');
     applyLook();
@@ -172,7 +174,7 @@
         T.StarterKit.configure({ link: { openOnClick: false, autolink: true, defaultProtocol: 'https' }, heading: { levels: [1, 2, 3] } }),
         T.TextStyle, T.Color, T.FontFamily, T.FontSize, T.BackgroundColor,
         T.TextAlign.configure({ types: ['heading', 'paragraph'] }),
-        ParagraphSpacing,
+        ParagraphSpacing, Pager.Ext,
         Picture.configure({ allowBase64: true, resize: { enabled: true, directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'], minWidth: 40, alwaysPreserveAspectRatio: true } }),
         Sticker,
         T.TableKit.configure({ table: { resizable: true } }),
@@ -193,6 +195,7 @@
     });
     window.currentEditor = editor;
     bind();
+    Pager.bind(editor, post, () => { if (window.DocUI) DocUI.pages(); if (window.DrawBoard && DrawBoard.isOpen()) DrawBoard.place(); });
     if (window.DocUI) DocUI.bind(editor, post, view, { saveNow, applyLook });
     if (window.DrawBoard) DrawBoard.bind(editor, view, { saveNow });
     paintState();
@@ -201,8 +204,10 @@
 
   function applyLook() {
     UI.loadPostFonts(post);
-    paper.className = 'paper bg-' + post.bg;
-    paper.setAttribute('style', `font-family:${UI.fontCss(post.font)};${UI.paperVars(post)}`);
+    paper.className = 'paper bg-' + post.bg + (paper.classList.contains('single') ? ' single' : '');
+    paper.style.fontFamily = UI.fontCss(post.font);
+    UI.paperVars(post).split(';').forEach((x) => { const [k, v] = x.split(':'); if (k) paper.style.setProperty(k, v); });
+    if (editor) Pager.refresh();
     $('#fontLabel').textContent = UI.fontName(post.font); $('#fontLabel').style.fontFamily = UI.fontCss(post.font);
     $$('[data-bg]', tools).forEach((b) => b.setAttribute('aria-pressed', b.dataset.bg === post.bg));
     $$('[data-bgsize]', tools).forEach((b) => b.setAttribute('aria-pressed', b.dataset.bgsize === (post.bgSize || 'm')));
@@ -224,7 +229,7 @@
     Store.updatePost(post.id, { title: $('#edTitle').value.trim(), html: editor.getHTML() });
     const st = $('#edStatus'); if (st) st.textContent = '✓ 자동 저장됨 · ' + UI.fmtTime(new Date().toISOString()); if (window.DocUI) DocUI.refresh();
   }
-  function destroy() { if (editor) { editor.destroy(); editor = null; } closePop(); }
+  function destroy() { Pager.leave(); if (editor) { editor.destroy(); editor = null; } closePop(); }
   // 화면을 떠날 때: 빈 새 글은 지웁니다
   function leave() {
     if (window.DrawBoard) DrawBoard.leave();

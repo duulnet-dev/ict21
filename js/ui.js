@@ -216,19 +216,20 @@
     '괄호·문장': '「」『』【】〈〉《》（）［］｛｝〔〕“”‘’…·‥〃々〆〒«»—–'.split(''),
   };
 
-  // 글쓰기 배경 크기 3단계 (작게/보통/크게)
-  const BG_SIZES = { s: { lh: 28, grid: 16, cell: 24 }, m: { lh: 34, grid: 22, cell: 28 }, l: { lh: 42, grid: 30, cell: 34 } };
-  function paperVars(p) { const z = BG_SIZES[p.bgSize] || BG_SIZES.m; return `--lh:${z.lh}px;--grid:${z.grid}px;--cell:${z.cell}px`; }
+  // 글쓰기 배경 크기 3단계 (작게/보통/크게). lh는 기본 줄간격(보통 1.6)
+  const BG_SIZES = { s: { lh: 1.4, grid: 16, cell: 24 }, m: { lh: 1.6, grid: 22, cell: 28 }, l: { lh: 2, grid: 30, cell: 34 } };
+  function paperVars(p) { const z = BG_SIZES[p.bgSize] || BG_SIZES.m; return `--lh:${p.bg === 'line' ? z.lh : 1.6};--grid:${z.grid}px;--cell:${z.cell}px`; }
   // 줄 배경은 문단마다 그 문단의 줄간격(1lh)에 맞춰 그립니다
-  const BG_CSS = `.bg-grid{background-image:linear-gradient(#E2D9C9 1px,transparent 1px),linear-gradient(90deg,#E2D9C9 1px,transparent 1px);background-size:var(--grid) var(--grid)}
+  const BG_CSS = `.bg-grid{background-image:linear-gradient(#DADDEE 1px,transparent 1px),linear-gradient(90deg,#DADDEE 1px,transparent 1px);background-size:var(--grid) var(--grid)}
 .content p,.content h1,.content h2,.content h3{line-height:var(--lh)}
+.bg-line .content p,.bg-line .content h1,.bg-line .content h2,.bg-line .content h3{line-height:calc(var(--lh)*1em)}
 .bg-line .content p,.bg-line .content h1,.bg-line .content h2,.bg-line .content h3{background-image:linear-gradient(to bottom,transparent calc(1lh - 1px),#D9CFBE calc(1lh - 1px));background-size:100% 1lh}
 .bg-line .content td p,.bg-line .content th p{background-image:none}
 .bg-manuscript .content{font-size:calc(var(--cell) - 8px);letter-spacing:8px;padding-left:4px;background-image:linear-gradient(90deg,#E3B9A9 1px,transparent 1px),linear-gradient(to bottom,#E3B9A9 1px,transparent 1px var(--cell),#E3B9A9 var(--cell),transparent calc(var(--cell) + 1px));background-size:var(--cell) calc(var(--cell) + 8px),100% calc(var(--cell) + 8px);background-position:0 4px}
 .bg-manuscript .content p,.bg-manuscript .content h1,.bg-manuscript .content h2,.bg-manuscript .content h3{line-height:calc(var(--cell) + 8px)!important}
 .content ul[data-type="taskList"],.content ul[data-type="radioList"]{list-style:none;padding-left:2px;margin:0}
 .content ul[data-type="taskList"]>li,.content ul[data-type="radioList"]>li{display:flex;align-items:flex-start;gap:8px}
-.content ul[data-type="taskList"]>li>label,.content ul[data-type="radioList"]>li>label{flex:none;display:flex;align-items:center;height:var(--lh)}
+.content ul[data-type="taskList"]>li>label,.content ul[data-type="radioList"]>li>label{flex:none;display:flex;align-items:center;height:calc(var(--lh)*1em)}
 .content ul[data-type="taskList"]>li>div,.content ul[data-type="radioList"]>li>div{flex:1;min-width:0}
 .content ul[data-type="taskList"]>li>label input,.content ul[data-type="radioList"]>li>label input{width:18px;height:18px;margin:0;accent-color:#2F5D50}
 .content ul[data-type="taskList"]>li[data-checked="true"]>div{color:#8A7F70;text-decoration:line-through}

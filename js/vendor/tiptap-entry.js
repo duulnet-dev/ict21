@@ -8,3 +8,5 @@ export { Image } from '@tiptap/extension-image';
 export { TableKit } from '@tiptap/extension-table';
 export { TaskList, TaskItem } from '@tiptap/extension-list';
 export { Placeholder } from '@tiptap/extensions';
+export { Plugin, PluginKey } from '@tiptap/pm/state';
+export { Decoration, DecorationSet } from '@tiptap/pm/view';

@@ -6,13 +6,10 @@
     'linear-gradient(135deg,#E3F3FF,#D5F5EA)', 'linear-gradient(135deg,#E2F8F1,#FFF3C8)', 'linear-gradient(135deg,#FFF5D9,#FFE3D6)', 'linear-gradient(135deg,#E3DEFF,#FFE3EC)'];
   const LINKG = ['linear-gradient(135deg,#4FA8FF,#7B6CFF)', 'linear-gradient(135deg,#22C39A,#4FA8FF)', 'linear-gradient(135deg,#23263A,#5A6BFF)', 'linear-gradient(135deg,#8A63FF,#4FA8FF)'];
   const YTG = ['linear-gradient(135deg,#FF8A65,#FF5D7A)', 'linear-gradient(135deg,#B36BFF,#FF5D7A)'];
-  // 기본 명언(저작권이 끝난 옛 문장, 번역은 새로 함). 내 명언이 생기면 그쪽을 먼저 보여요.
-  const BASE_QUOTES = [
-    ['천 리 길도 한 걸음부터 시작된다.', '노자, 『도덕경』'], ['배우고 때때로 익히면 또한 기쁘지 아니한가.', '공자, 『논어』'],
-    ['오늘 할 수 있는 일을 내일로 미루지 마라.', '벤저민 프랭클린'], ['나 자신을 알라.', '델포이 신전의 글귀'],
-    ['아는 것을 안다 하고, 모르는 것을 모른다 하는 것이 참으로 아는 것이다.', '공자, 『논어』'], ['시작이 반이다.', '아리스토텔레스'],
-    ['물은 다투지 않으면서 만물을 이롭게 한다.', '노자, 『도덕경』'], ['우리가 반복하는 것이 곧 우리 자신이다.', '아리스토텔레스'],
-  ];
+  // 기본 명언 562개(quotes-data.js). 내 보관함에 담으면 그때 드라이브로도 함께 맞춰져요.
+  const BASE_QUOTES = Object.entries(window.JCS2_QUOTES || {}).flatMap(([cat, lines]) => lines.split('\n').map((l) => { const [text, by] = l.split('|'); return { cat, text, by: by || '' }; }));
+  const BASE_TEXT = new Set(BASE_QUOTES.map((b) => b.text));
+  const SEASON = { 'qc-1-2': [3, 4, 5], 'qc-1-3': [6, 7, 8], 'qc-1-4': [9, 10, 11], 'qc-1-5': [12, 1, 2] };
 
   const hashN = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
   const iconOf = (m) => (m && (m.icon || ({ inbox: '📥' })[m.kind] || ({ '일기': '📔', '아이디어노트': '💡', '스크랩': '📎' })[m.name])) || '📁';
@@ -52,25 +49,53 @@
     return ago(p.updatedAt || p.createdAt) + (p.kind === 'draw' ? ' · 그리기' : '');
   }
   const card = (p, where) => `<a class="cardv" href="${hrefOf(p)}">${thumb(p)}<div class="bd">${catChip(p)}<b>${esc(p.title || UI.excerpt(p.html, 30) || '제목 없음')}</b><span class="m">${metaOf(p, where)}</span></div></a>`;
-  function sec(title, list, all, note, empty, where) {
-    return `<section class="sec"><div class="h"><h2>${esc(title)}</h2><span class="cnt">${list.length}</span>${note ? `<span class="note">· ${esc(note)}</span>` : ''}<span class="grow"></span>${all ? `<a class="all" href="${all}">모두 보기 ›</a>` : ''}</div>
-      <div class="grid4">${list.length ? list.slice(0, 4).map((p) => card(p, where)).join('') : `<div class="empty4">${empty}</div>`}</div></section>`;
+  // 목록 한 줄(홈의 리스트 보기)
+  function lineOf(p, where) {
+    const img = UI.firstImage(p.html); const link = linkOf(p);
+    const em = link ? (isYT(link) ? '▶️' : '🌐') : isMemo(p) ? '🗒️' : p.kind === 'draw' ? '✏️' : iconOf(Store.menu(p.menuId));
+    return `<a class="hli" href="${hrefOf(p)}"><span class="ic"${img ? ` style="background-image:url('${img}')"` : ''}>${img ? '' : em}</span><b>${esc(p.title || UI.excerpt(p.html, 40) || '제목 없음')}</b>${catChip(p)}<span class="m">${metaOf(p, where)}</span></a>`;
+  }
+  // 묶음마다 리스트(기본)·카드 중 고른 보기를 이 기기에 기억해요
+  const VKEY = 'jcs2-home-view'; let views = {}; try { views = JSON.parse(localStorage.getItem(VKEY) || '{}'); } catch (_) { views = {}; }
+  const viewOf = (k) => (views[k] === 'card' ? 'card' : 'list');
+  const SW = { list: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>', card: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>' };
+  const switcher = (k) => `<span class="vsw" role="group" aria-label="보기 바꾸기">${[['list', '리스트로 보기'], ['card', '카드로 보기']].map(([v, t]) => `<button type="button" data-vk="${esc(k)}" data-vv="${v}" class="${viewOf(k) === v ? 'on' : ''}" aria-pressed="${viewOf(k) === v}" title="${t}" aria-label="${t}">${SW[v]}</button>`).join('')}</span>`;
+  const bodyOf = (k, list, empty, where, nList, nCard) => (viewOf(k) === 'card'
+    ? `<div class="grid4">${list.length ? list.slice(0, nCard).map((p) => card(p, where)).join('') : `<div class="empty4">${empty}</div>`}</div>`
+    : `<div class="hlist">${list.length ? list.slice(0, nList).map((p) => lineOf(p, where)).join('') : `<div class="empty4">${empty}</div>`}</div>`);
+  function bindViews(view, again) { $$('[data-vk]', view).forEach((b) => { b.onclick = () => { views[b.dataset.vk] = b.dataset.vv; localStorage.setItem(VKEY, JSON.stringify(views)); again(); }; }); }
+  function sec(key, title, list, all, note, empty, where) {
+    return `<section class="sec"><div class="h"><h2>${esc(title)}</h2><span class="cnt">${list.length}</span>${note ? `<span class="note">· ${esc(note)}</span>` : ''}<span class="grow"></span>${switcher(key)}${all ? `<a class="all" href="${all}">모두 보기 ›</a>` : ''}</div>
+      ${bodyOf(key, list, empty, where, 8, 4)}</section>`;
   }
 
   // ---- 오늘의 명언 띠 ----
   let qShift = 0; let pinnedText = null;
-  function todaysQuote() {
+  const byOf = (q) => [q.author, q.work && `『${q.work}』`].filter(Boolean).join(', ');
+  // 기본 명언 + 내가 담거나 쓴 명언(같은 문장은 한 번만)
+  function allQuotes() {
     const mine = Store.quotes();
-    // 기본 명언 + 내가 담은 명언(같은 문장은 한 번만)
-    const fmt = (q) => ({ id: q.id, text: q.text, by: [q.author, q.work && `『${q.work}』`].filter(Boolean).join(', '), liked: q.liked });
     const byText = new Map(mine.map((q) => [q.text, q]));
-    const baseSet = new Set(BASE_QUOTES.map((b) => b[0]));
-    const pool = BASE_QUOTES.map(([text, by], i) => (byText.has(text) ? fmt(byText.get(text)) : { id: 'base-' + i, text, by, liked: false }))
-      .concat(mine.filter((q) => !baseSet.has(q.text)).map(fmt));
+    const own = (q) => ({ id: q.id, text: q.text, by: byOf(q) || (q.source === 'mine' ? '' : '정창실'), cat: q.categoryId, kind: q.kind, liked: !!q.liked, mine: q.source === 'mine' });
+    return mine.filter((q) => !BASE_TEXT.has(q.text)).map(own)
+      .concat(BASE_QUOTES.map((b, i) => (byText.has(b.text) ? Object.assign(own(byText.get(b.text)), { by: b.by || '정창실' }) : { id: 'base-' + i, text: b.text, by: b.by || '정창실', cat: Store.category(b.cat) ? b.cat : null, liked: false, mine: false })));
+  }
+  function likeQuote(q) {
+    if (q.id.startsWith('base-')) {
+      const b = BASE_QUOTES[+q.id.slice(5)]; const c = Store.category(b.cat); const top = c && c.parentId ? Store.category(c.parentId) : c;
+      Store.addQuote({ text: b.text, author: b.by, source: 'public', categoryId: c ? c.id : null, kind: top ? top.name : '명언', liked: true });
+      return true;
+    }
+    Store.updateQuote(q.id, { liked: !q.liked }); return !q.liked;
+  }
+  // 오늘의 한 줄: 비법은 빼고, 계절 글은 그 계절에만
+  function todaysQuote() {
+    const list = allQuotes(); const mon = new Date().getMonth() + 1;
+    const pool = list.filter((q) => !/^qc-2/.test(q.cat || '') && (!SEASON[q.cat] || SEASON[q.cat].includes(mon)));
+    if (pinnedText) { const same = list.find((q) => q.text === pinnedText); if (same) return same; }
     const day = Math.floor((Date.now() + 9 * 3600000) / 86400000);
-    const pick = pool[(day + qShift) % pool.length];
-    if (pinnedText) { const same = pool.find((q) => q.text === pinnedText); if (same) return same; }
-    return pick;
+    const gcd = (x, y) => (y ? gcd(y, x % y) : x); let step = 97; while (gcd(step, pool.length) !== 1) step++;
+    return pool[((day + qShift) * step) % pool.length];
   }
   function quoteBand() {
     const q = todaysQuote();
@@ -118,12 +143,14 @@
     const firstDoc = menus[0];
     view.innerHTML = `<div class="hello"><div class="l"><h1>${greet()}</h1><span class="d">${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]} · 수집함 ${inbox.length}개</span></div>
         <form class="cap" id="capForm"><span class="s" aria-hidden="true">✦</span><input id="capIn" type="text" autocomplete="off" placeholder="떠오른 생각이나 링크·사진을 붙여넣고 Enter" aria-label="수집함에 담기"><span class="kbd">Ctrl Alt J</span><button type="button" class="mic" id="capMic" aria-label="말로 입력">${IC('mic', 16)}</button><button type="submit" class="go">담기</button></form></div>
+      ${Weekly.banner()}
       ${quoteBand()}
       ${Todo.homeCard()}
-      ${sec('이어서 쓰기', recent.slice(0, 4), firstDoc ? '#/menu/' + firstDoc.id : '', '', '아직 쓴 글이 없어요. 위쪽 「+ 새 글」로 시작해 보세요.')}
-      ${sec('수집함', inbox, '#/menu/' + Store.INBOX, '주말에 정리해요', '떠오르는 생각을 위 칸에 적고 Enter를 누르면 여기에 모여요.')}
-      ${sec('별표', stars, '#/star', '', '글이나 메모에서 ☆를 누르면 여기에 모여요.', true)}
-      ${menus.map((m) => sec(m.name, Store.postsOf(m.id, 'new'), '#/menu/' + m.id, '', `<a href="#/new/${m.id}" style="color:var(--v);font-weight:600">첫 글 쓰기</a>`)).join('')}`;
+      ${sec('recent', '이어서 쓰기', recent.slice(0, 8), firstDoc ? '#/menu/' + firstDoc.id : '', '', '아직 쓴 글이 없어요. 위쪽 「+ 새 글」로 시작해 보세요.')}
+      ${sec('inbox', '수집함', inbox, '#/menu/' + Store.INBOX, '주말에 정리해요', '떠오르는 생각을 위 칸에 적고 Enter를 누르면 여기에 모여요.')}
+      ${sec('star', '별표', stars, '#/star', '', '글이나 메모에서 ☆를 누르면 여기에 모여요.', true)}
+      ${menus.map((m) => sec(m.id, m.name, Store.postsOf(m.id, 'new'), '#/menu/' + m.id, '', `<a href="#/new/${m.id}" style="color:var(--v);font-weight:600">첫 글 쓰기</a>`)).join('')}`;
+    bindViews(view, () => renderHome(view));
     $('#capForm').onsubmit = (e) => { e.preventDefault(); const i = $('#capIn'); if (!i.value.trim()) return; capture(i.value); i.value = ''; App.renderNav(); renderHome(view); };
     $('#capIn').addEventListener('paste', (e) => {
       const f = Array.from(e.clipboardData.files || []).find((x) => /^image\//.test(x.type));
@@ -131,7 +158,7 @@
       const r = new FileReader(); r.onload = () => { const p = Store.newPost(Store.INBOX); Store.updatePost(p.id, { title: '붙여넣은 사진', html: `<p><img src="${r.result}"></p>`, quick: true }); UI.toast('사진을 수집함에 담았어요.'); App.renderNav(); renderHome(view); }; r.readAsDataURL(f);
     });
     $('#capMic').onclick = () => listen($('#capIn'));
-    Todo.bindHome(view, () => renderHome(view));
+    Todo.bindHome(view, () => renderHome(view)); Weekly.bind(view, () => renderHome(view));
     $('#qband').addEventListener('click', (e) => {
       const b = e.target.closest('[data-q]'); if (!b) return;
       e.preventDefault(); e.stopPropagation();
@@ -139,8 +166,7 @@
       if (b.dataset.q === 'next') { qShift++; pinnedText = null; renderHome(view); return; }
       if (b.dataset.q === 'copy') { navigator.clipboard && navigator.clipboard.writeText(`“${q.text}” ${q.by}`).then(() => UI.toast('복사했어요.')); return; }
       if (b.dataset.q === 'like') {
-        pinnedText = q.text; if (q.id.startsWith('base-')) { const [text, by] = BASE_QUOTES[+q.id.slice(5)]; Store.addQuote({ text, author: by, source: 'public', liked: true }); UI.toast('명언 보관함에 담았어요.'); }
-        else Store.updateQuote(q.id, { liked: !q.liked });
+        pinnedText = q.text; if (likeQuote(q)) UI.toast('명언 보관함에 담았어요.');
         renderHome(view);
       }
     });
@@ -315,8 +341,9 @@
 
   // ---- 별표·검색 (카드로) ----
   function cardsPage(view, crumb, title, list, empty) {
-    view.innerHTML = `<div class="ph"><div><div class="crumb">${crumb}</div><h1>${title} <span class="cn">${list.length}</span></h1></div></div>
-      <div class="grid4">${list.length ? list.map((p) => card(p, true)).join('') : `<div class="empty4">${empty}</div>`}</div>`;
+    view.innerHTML = `<div class="ph"><div><div class="crumb">${crumb}</div><h1>${title} <span class="cn">${list.length}</span></h1></div><div class="acts">${switcher('page')}</div></div>
+      ${bodyOf('page', list, empty, true, 999, 999)}`;
+    bindViews(view, () => cardsPage(view, crumb, title, list, empty));
   }
   function renderStar(view) {
     const list = Store.state.posts.filter((p) => !p.deletedAt && p.starred && !lockedMenu(p.menuId) && p.menuId !== Store.TODO).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -347,32 +374,42 @@
     Store.addQuote({ text: r.t, author: r.a, work: r.w, categoryId: r.c, kind: c ? (c.parentId ? Store.category(c.parentId).name : c.name) : '명언', source: 'mine', liked: true });
     UI.toast('명언을 담았어요.'); after();
   }
+  let qPage = 1; const Q_PER = 24;
   function renderQuotes(view) {
     const q = todaysQuote(); const d = new Date();
-    const all = Store.quotes();
+    const all = allQuotes();
     const liked = all.filter((x) => x.liked);
     if (qFilter === null) qFilter = liked.length ? 'liked' : 'all';
     const tops = Store.categoriesOf(Store.QUOTES, null);
-    let shown = qFilter === 'liked' ? liked : qFilter === 'mine' ? all.filter((x) => x.source === 'mine') : qFilter === 'all' ? all : Store.inCategory(all, qFilter);
-    const catName = (x) => { const c = x.categoryId && Store.category(x.categoryId); return c ? c.name : x.kind || '명언'; };
-    const chip = (k, t, n) => `<button type="button" class="pill${qFilter === k ? ' dark' : ''}" data-qf="${k}">${esc(t)}${n != null ? ' ' + n : ''}</button>`;
+    const cur = Store.category(qFilter); if (!/^(liked|all|mine)$/.test(qFilter) && !cur) qFilter = 'all';
+    const topId = cur ? (cur.parentId || cur.id) : null; const subs = topId ? Store.categoriesOf(Store.QUOTES, topId) : [];
+    const inCat = (id) => { const ids = new Set([id, ...Store.categoriesOf(Store.QUOTES, id).map((c) => c.id)]); return all.filter((x) => ids.has(x.cat)); };
+    const list = qFilter === 'liked' ? liked : qFilter === 'mine' ? all.filter((x) => x.mine) : qFilter === 'all' ? all : inCat(qFilter);
+    const shown = list.slice(0, qPage * Q_PER);
+    const catName = (x) => { const c = x.cat && Store.category(x.cat); return c ? c.name : x.kind || '명언'; };
+    const chip = (k, t, n) => `<button type="button" class="pill${qFilter === k || topId === k ? ' dark' : ''}" data-qf="${k}">${esc(t)}${n != null ? ' ' + n : ''}</button>`;
     view.innerHTML = `<div class="ph"><div><div class="crumb">매일 아침 하나씩, 홈에도 보여요</div><h1>오늘의 명언</h1></div><button type="button" class="bt-d" id="qAdd">+ 내 명언 추가</button></div>
       <div class="qhero"><span class="o1"></span><span class="o2"></span>
         <div class="dt">${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일</div><div class="mk">“</div>
         <p>${esc(q.text)}</p><div class="by"><span></span>${esc(q.by)}</div>
         <div class="bts"><button type="button" data-qh="like">${IC('heart', 14, 2, q.liked ? 'currentColor' : 'none')} ${q.liked ? '담았어요' : '마음에 담기'}</button><button type="button" data-qh="next">${IC('refresh', 14, 2)} 다른 명언</button><button type="button" data-qh="copy">${IC('share', 14, 2)} 복사</button><button type="button" data-qh="diary">${IC('pen', 14, 2)} 오늘 일기에 쓰기</button></div></div>
-      <div class="qbar"><b>마음에 담은 명언</b>${chip('liked', '담은 것', liked.length)}${chip('all', '전체', all.length)}${tops.map((c) => chip(c.id, '#' + c.name)).join('')}${chip('mine', '내가 쓴 명언')}<span class="grow"></span><span class="n">명언 목록 ${all.length || BASE_QUOTES.length}개 · 매일 자동으로 바뀌어요</span></div>
-      <div class="qgrid">${shown.length ? shown.map((x) => `<div class="qcard" data-qid="${x.id}"><span class="c">#${esc(catName(x))}</span><p>“${esc(x.text)}”</p><div class="f"><span>${esc([x.author, x.work && '『' + x.work + '』'].filter(Boolean).join(', '))}</span><button type="button" data-ql="${x.id}" class="${x.liked ? 'on' : ''}" title="${x.liked ? '담기 빼기' : '마음에 담기'}">${IC('heart', 14, 2, x.liked ? 'currentColor' : 'none')}</button></div></div>`).join('') : `<div class="empty4">${qFilter === 'liked' ? '위 명언에서 「마음에 담기」를 누르면 여기에 모여요.' : '아직 없어요. 「+ 내 명언 추가」로 담아 보세요.'}</div>`}</div>`;
+      <div class="qbar"><b>명언 보관함</b>${chip('liked', '담은 것', liked.length)}${chip('all', '전체', all.length)}${tops.map((c) => chip(c.id, '#' + c.name, inCat(c.id).length)).join('')}${chip('mine', '내가 쓴 명언')}<span class="grow"></span><span class="n">매일 자동으로 바뀌어요</span></div>
+      ${subs.length ? `<div class="qbar qsub">${subs.map((c) => `<button type="button" class="pill${qFilter === c.id ? ' on' : ''}" data-qf="${c.id}">${esc(c.name)} ${inCat(c.id).length}</button>`).join('')}</div>` : ''}
+      <div class="qgrid">${shown.length ? shown.map((x) => `<div class="qcard" data-qid="${x.id}"><span class="c">#${esc(catName(x))}</span><p>“${esc(x.text)}”</p><div class="f"><span>${esc(x.by)}</span><button type="button" data-qc="${x.id}" title="복사" aria-label="복사">${IC('share', 14, 2)}</button><button type="button" data-ql="${x.id}" class="${x.liked ? 'on' : ''}" title="${x.liked ? '담기 빼기' : '마음에 담기'}" aria-label="${x.liked ? '담기 빼기' : '마음에 담기'}">${IC('heart', 14, 2, x.liked ? 'currentColor' : 'none')}</button></div></div>`).join('') : `<div class="empty4">${qFilter === 'liked' ? '위 명언이나 아래 목록에서 ♡를 누르면 여기에 모여요.' : '아직 없어요. 「+ 내 명언 추가」로 담아 보세요.'}</div>`}</div>
+      ${list.length > shown.length ? `<button type="button" class="pill qmore" id="qMore">더 보기 · ${shown.length} / ${list.length}</button>` : ''}`;
+    const copy = (x) => navigator.clipboard && navigator.clipboard.writeText(`“${x.text}” ${x.by}`.trim()).then(() => UI.toast('복사했어요.'));
+    const more = $('#qMore'); if (more) more.onclick = () => { qPage++; const y = window.scrollY; again(); window.scrollTo(0, y); };
     const again = () => renderQuotes(view);
     $('#qAdd').onclick = () => addQuoteFlow(again);
-    $$('[data-qf]', view).forEach((b) => { b.onclick = () => { qFilter = b.dataset.qf; again(); }; });
-    $$('[data-ql]', view).forEach((b) => { b.onclick = () => { const x = all.find((y) => y.id === b.dataset.ql); Store.updateQuote(x.id, { liked: !x.liked }); again(); }; });
+    $$('[data-qf]', view).forEach((b) => { b.onclick = () => { qFilter = b.dataset.qf; qPage = 1; again(); }; });
+    $$('[data-ql]', view).forEach((b) => { b.onclick = () => { pinnedText = q.text; const y = window.scrollY; likeQuote(all.find((x) => x.id === b.dataset.ql)); again(); window.scrollTo(0, y); }; });
+    $$('[data-qc]', view).forEach((b) => { b.onclick = () => copy(all.find((x) => x.id === b.dataset.qc)); });
     $$('[data-qh]', view).forEach((b) => {
       b.onclick = () => {
         const k = b.dataset.qh;
         if (k === 'next') { qShift++; pinnedText = null; again(); }
-        else if (k === 'copy') navigator.clipboard && navigator.clipboard.writeText(`“${q.text}” ${q.by}`).then(() => UI.toast('복사했어요.'));
-        else if (k === 'like') { pinnedText = q.text; if (q.id.startsWith('base-')) { const [text, by] = BASE_QUOTES[+q.id.slice(5)]; Store.addQuote({ text, author: by, source: 'public', liked: true }); } else Store.updateQuote(q.id, { liked: !q.liked }); again(); }
+        else if (k === 'copy') copy(q);
+        else if (k === 'like') { pinnedText = q.text; likeQuote(q); again(); }
         else if (k === 'diary') {
           const dm = Store.menus().find((m) => m.locked) || Store.menus().find((m) => m.name === '일기');
           if (!dm) { UI.toast('일기 메뉴가 없어요.'); return; }

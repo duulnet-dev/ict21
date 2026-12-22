@@ -5,7 +5,7 @@
   const COLORS = ['#23263A', '#6A5CFF', '#4FA8FF', '#22C39A', '#FFC233', '#FF8A65', '#FF5D7A', '#B36BFF', '#FFFFFF'];
   const WIDTHS = [[3, 1.5], [6, 3], [10, 5], [14, 8]]; // [점 크기, 실제 굵기]
   const LS = 'jcs2-draw';
-  const opt = Object.assign({ tool: 'pen', color: '#6A5CFF', w: 3, op: 100, pressure: true, smooth: 55, shapes: true, erase: 'whole', palm: true }, JSON.parse(localStorage.getItem(LS) || '{}'));
+  const opt = Object.assign({ tool: 'pen', color: '#6A5CFF', w: 3, op: 100, pressure: true, press: 1, speed: true, smooth: 55, shapes: true, erase: 'whole', palm: true }, JSON.parse(localStorage.getItem(LS) || '{}'));
   const saveOpt = () => localStorage.setItem(LS, JSON.stringify(opt));
 
   let ed = null; let host = null; // 편집기, 문서창
@@ -36,13 +36,24 @@
     for (let i = 1; i < pts.length - 1; i++) { const a = pts[i]; const b = pts[i + 1]; d += `Q${r1(a[0])} ${r1(a[1])} ${r1((a[0] + b[0]) / 2)} ${r1((a[1] + b[1]) / 2)}`; }
     const l = pts[pts.length - 1]; return d + `L${r1(l[0])} ${r1(l[1])}`;
   }
-  function outlinePath(pts, w) { // 누르는 힘에 따라 굵기가 바뀌는 선
+  // 굵기 변화 세기: [가장 가늘 때, 가장 굵을 때] 배수. 보통 힘(0.5)이면 고른 두께 그대로
+  const PRESS = [[0.7, 1.35], [0.4, 1.75], [0.2, 2.2]];
+  function widthsOf(pts, w, k) {
+    const [lo, hi] = PRESS[k] || PRESS[1]; const dist = [0];
+    for (let i = 1; i < pts.length; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const len = dist[dist.length - 1]; const tl = Math.min(w * 3.5, len * 0.3); // 붓처럼 시작과 끝이 가늘어지는 길이
+    if (len < w * 0.8) return null; // 점은 동그랗게
+    const ease = (d) => (tl <= 0 ? 1 : 0.3 + 0.7 * Math.sin(Math.min(1, d / tl) * Math.PI / 2));
+    return pts.map((p, i) => { const v = p[2] == null ? 0.5 : p[2]; return w * (v < 0.5 ? lo + (1 - lo) * v * 2 : 1 + (hi - 1) * (v - 0.5) * 2) * Math.min(ease(dist[i]), ease(len - dist[i])); });
+  }
+  function outlinePath(pts, w, k) { // 누르는 힘에 따라 굵기가 바뀌는 선 (k가 없으면 예전 그림: 예전 모양 그대로)
     if (pts.length < 2) return null;
+    const ws = k == null ? null : widthsOf(pts, w, k); if (k != null && !ws) return null;
     const L = []; const R = [];
     for (let i = 0; i < pts.length; i++) {
       const a = pts[Math.max(0, i - 1)]; const b = pts[Math.min(pts.length - 1, i + 1)];
       let nx = -(b[1] - a[1]); let ny = b[0] - a[0]; const n = Math.hypot(nx, ny) || 1; nx /= n; ny /= n;
-      const hw = Math.max(0.4, (w * (0.35 + (pts[i][2] == null ? 0.5 : pts[i][2]) * 1.3)) / 2);
+      const hw = ws ? Math.max(0.3, ws[i] / 2) : Math.max(0.4, (w * (0.35 + (pts[i][2] == null ? 0.5 : pts[i][2]) * 1.3)) / 2);
       L.push([pts[i][0] + nx * hw, pts[i][1] + ny * hw]); R.push([pts[i][0] - nx * hw, pts[i][1] - ny * hw]);
     }
     return smoothPath(L) + smoothPath(R.reverse()).replace(/^M/, 'L') + 'Z';
@@ -52,7 +63,7 @@
     const op = (it.o == null ? 1 : it.o / 100);
     if (it.t === 'path') {
       const ts = TOOLSTYLE[it.tool] || TOOLSTYLE.pen; const w = it.w * ts.k; const o = r1(op * ts.o * 100) / 100;
-      if (it.pr && it.tool !== 'hl') { const d = outlinePath(it.pts, w); if (d) return `<path d="${d}" fill="${it.c}" opacity="${o}"/>`; }
+      if (it.pr && it.tool !== 'hl') { const d = outlinePath(it.pts, w, it.k); if (d) return `<path d="${d}" fill="${it.c}" stroke="none" opacity="${o}"/>`; }
       return `<path d="${smoothPath(it.pts)}" fill="none" stroke="${it.c}" stroke-width="${r1(w)}" stroke-linecap="${it.tool === 'hl' ? 'square' : 'round'}" stroke-linejoin="round" opacity="${o}"${it.tool === 'hl' ? ' style="mix-blend-mode:multiply"' : ''}/>`;
     }
     const st = `fill="${it.fill || 'none'}" stroke="${it.c}" stroke-width="${r1(it.w)}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"`;
@@ -107,8 +118,9 @@
     const p = it.pts; if (p.length < 6) return it;
     let len = 0; for (let i = 1; i < p.length; i++) len += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
     const se = Math.hypot(p[p.length - 1][0] - p[0][0], p[p.length - 1][1] - p[0][1]);
-    const base = { c: it.c, w: it.w, o: it.o };
-    if (len > 30 && se / len > 0.94) return Object.assign(base, { t: 'line', x1: p[0][0], y1: p[0][1], x2: p[p.length - 1][0], y2: p[p.length - 1][1] });
+    const base = { c: it.c, w: it.w, o: it.o, rec: 1 };
+    const bend = Math.max(...p.map((q) => segDist(q, p[0], p[p.length - 1])));
+    if (len > 30 && se / len > 0.94 && bend < Math.max(4, len * 0.03)) return Object.assign(base, { t: 'line', x1: p[0][0], y1: p[0][1], x2: p[p.length - 1][0], y2: p[p.length - 1][1] });
     const b = bbox(Object.assign({}, it, { w: 0 })); const bw = b.x1 - b.x0; const bh = b.y1 - b.y0;
     if (bw < 24 || bh < 24 || se > 0.22 * Math.hypot(bw, bh)) return it;
     const cx = (b.x0 + b.x1) / 2; const cy = (b.y0 + b.y1) / 2;
@@ -185,6 +197,14 @@
   /* ---------- 포인터 ---------- */
   let cur = null; let lasso = null; let drag = null;
   function pt(e) { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) * (doc.w / r.width), (e.clientY - r.top) * (doc.h / r.height), e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5]; }
+  // 점 하나 더하기: 너무 촘촘한 점은 건너뛰고, 힘은 부드럽게 이어요. 마우스·손가락은 빠르면 가늘고 느리면 굵게
+  function addPoint(it, p, e) {
+    const l = it.pts[it.pts.length - 1]; const d = Math.hypot(p[0] - l[0], p[1] - l[1]);
+    if (d < 1.2) { if (it.sp == null && p[2] > l[2]) l[2] += (p[2] - l[2]) * 0.3; return; }
+    let v = p[2];
+    if (it.sp != null) { const dt = Math.max(1, e.timeStamp - it.sp); it.sp = e.timeStamp; v = Math.max(0.12, Math.min(0.85, 0.8 - (d / dt) * 0.32)); }
+    const mix = it.sp != null ? 0.18 : 0.4; p[2] = Math.round((l[2] + (v - l[2]) * mix) * 1000) / 1000; it.pts.push(p);
+  }
   function eraseAt(p) {
     const tol = 4 + opt.w * 2; let any = false;
     doc.layers.forEach((l) => {
@@ -220,7 +240,10 @@
     sel = [];
     if (opt.tool === 'eraser') { push(); cur = { erase: true }; if (eraseAt(p)) paint(); return; }
     const base = { c: opt.color, w: opt.w, o: opt.op };
-    if (['pen', 'pencil', 'brush', 'hl'].includes(opt.tool)) cur = Object.assign(base, { t: 'path', tool: opt.tool, pr: opt.pressure && e.pointerType === 'pen', pts: [p] });
+    if (['pen', 'pencil', 'brush', 'hl'].includes(opt.tool)) {
+      const pen = e.pointerType === 'pen'; const vary = opt.tool !== 'hl' && (pen ? opt.pressure : opt.speed);
+      cur = Object.assign(base, { t: 'path', tool: opt.tool, pr: vary, pts: [p] }); if (vary) cur.k = opt.press; if (vary && !pen) cur.sp = e.timeStamp;
+    }
     else cur = Object.assign(base, { t: opt.tool, x1: p[0], y1: p[1], x2: p[0], y2: p[1] });
     paint(cur);
   }
@@ -242,7 +265,7 @@
     if (lasso) { lasso.push(p); paint(); return; }
     if (!cur) return;
     if (cur.erase) { if (eraseAt(p)) paint(); return; }
-    if (cur.t === 'path') { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; evs.forEach((ev) => cur.pts.push(pt(ev))); }
+    if (cur.t === 'path') { const co = e.getCoalescedEvents ? e.getCoalescedEvents() : []; (co.length ? co : [e]).forEach((ev) => addPoint(cur, pt(ev), ev)); }
     else {
       cur.x2 = p[0]; cur.y2 = p[1];
       if (e.shiftKey && ['rect', 'ellipse', 'tri'].includes(cur.t)) { const s = Math.max(Math.abs(cur.x2 - cur.x1), Math.abs(cur.y2 - cur.y1)); cur.x2 = cur.x1 + Math.sign(cur.x2 - cur.x1 || 1) * s; cur.y2 = cur.y1 + Math.sign(cur.y2 - cur.y1 || 1) * s; }
@@ -259,7 +282,7 @@
     if (!cur) return;
     if (cur.erase) { cur = null; changed(); return; }
     let it = cur; cur = null;
-    if (it.t === 'path') { it.pts = smoothPts(it.pts); if (opt.shapes && it.tool !== 'hl') it = recognize(it); }
+    if (it.t === 'path') { delete it.sp; it.pts = smoothPts(it.pts); if (opt.shapes && it.tool !== 'hl') it = recognize(it); }
     else if (Math.hypot(it.x2 - it.x1, it.y2 - it.y1) < 3) { paint(); return; }
     push(); doc.layers[doc.active].items.push(it);
     changed();
@@ -293,12 +316,15 @@
     const sm = opt.smooth < 25 ? '약하게' : opt.smooth < 70 ? '보통' : '강하게';
     box.innerHTML = `<div class="pset"><div class="h" style="margin:0">펜 설정</div>
       ${tg('pressure', '펜 누르는 힘 따라 굵기')}
+      ${tg('speed', '마우스도 굵기 변화 (빠르면 가늘게)')}
+      <div class="ps"><span>굵기 변화 세기</span><div class="pp">${['약하게', '보통', '강하게'].map((t, i) => `<button type="button" class="pill${opt.press === i ? ' on' : ''}" data-pk="${i}">${t}</button>`).join('')}</div></div>
       <div class="ps"><div><span>손떨림 보정</span><span class="mu" id="smV">${sm}</span></div><input type="range" min="0" max="100" value="${opt.smooth}" id="smR" aria-label="손떨림 보정"></div>
       ${tg('shapes', '그린 모양 반듯하게 (도형 인식)')}
       <div class="ps"><span>지우개</span><div class="pp"><button type="button" class="pill${opt.erase === 'whole' ? ' on' : ''}" data-er="whole">선 통째로</button><button type="button" class="pill${opt.erase === 'part' ? ' on' : ''}" data-er="part">문지른 만큼</button></div></div>
       <div class="pnote">아이패드·갤럭시 S펜·서피스 펜 모두 돼요.<br>Ctrl+Z 되돌리기 · Delete 지우기 · Esc 그리기 끝내기<br>그림판 아래 모서리를 끌면 높이가 바뀌어요.</div></div>`;
     $$('[data-tg]', box).forEach((b) => { b.onclick = () => { opt[b.dataset.tg] = !opt[b.dataset.tg]; saveOpt(); penPanel(); }; });
     $('#smR').oninput = (e) => { opt.smooth = +e.target.value; saveOpt(); $('#smV').textContent = opt.smooth < 25 ? '약하게' : opt.smooth < 70 ? '보통' : '강하게'; };
+    $$('[data-pk]', box).forEach((b) => { b.onclick = () => { opt.press = +b.dataset.pk; saveOpt(); penPanel(); }; });
     $$('[data-er]', box).forEach((b) => { b.onclick = () => { opt.erase = b.dataset.er; saveOpt(); penPanel(); }; });
   }
   function paintRibbon() {
@@ -351,7 +377,7 @@
     svg.addEventListener('pointerdown', down); svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
     board.addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) selAction(b.dataset.s); });
     const grip = $('.grip', board);
-    grip.addEventListener('pointerdown', (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); const y0 = e.clientY; const h0 = doc.h; push(); const mv = (ev) => { doc.h = Math.max(160, Math.min(1600, Math.round(h0 + (ev.clientY - y0) / ((+(localStorage.getItem('jcs2-zoom') || 100)) / 100)))); paint(); }; const fin = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', fin); commit(); setTimeout(place, 30); }; grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', fin); });
+    grip.addEventListener('pointerdown', (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); const y0 = e.clientY; const h0 = doc.h; push(); const mv = (ev) => { doc.h = Math.max(160, Math.min(900, Math.round(h0 + (ev.clientY - y0) / ((+(localStorage.getItem('jcs2-zoom') || 100)) / 100)))); paint(); }; const fin = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', fin); commit(); setTimeout(place, 30); }; grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', fin); });
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', place);
     tab(); place(); paint(); layersPanel(); penPanel(); paintRibbon();
@@ -388,6 +414,19 @@
     let pos = -1; ed.state.doc.descendants((x, p) => { if (x.type.name === 'image' && x.attrs.src === src) pos = p; });
     if (pos >= 0) { ed.view.dispatch(ed.state.tr.setNodeMarkup(pos, null, Object.assign({}, ed.state.doc.nodeAt(pos).attrs, { width: w }))); setTimeout(() => open(pos), 40); }
   }
+  /* ---------- 손글씨 → 글자 ---------- */
+  async function toText() {
+    if (!board) { UI.toast('손글씨가 있는 그림판을 두 번 눌러 연 다음에 눌러 주세요.'); return; }
+    // 고른 것이 있으면 그것만, 없으면 보이는 손글씨 모두. 도구로 그린 도형은 빼요
+    const items = sel.length ? sel.map((x) => doc.layers[x.li].items[x.ii]) : doc.layers.filter((l) => !l.hidden).flatMap((l) => l.items).filter((it) => (it.t === 'path' ? it.tool !== 'hl' : it.rec));
+    commit(); const at = origSrc;
+    const lines = await HandWrite.run(items); if (!lines || !lines.length || !ed) return;
+    let pos = -1; ed.state.doc.descendants((x, p) => { if (x.type.name === 'image' && x.attrs.src === at) pos = p; });
+    if (pos < 0) return;
+    const $p = ed.state.doc.resolve(pos); const after = $p.parent.isTextblock ? $p.after() : pos + ed.state.doc.nodeAt(pos).nodeSize;
+    ed.commands.insertContentAt(after, lines.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })));
+    UI.toast('그림 아래에 글자로 넣었어요. 그림은 그대로 있어요.'); setTimeout(place, 60);
+  }
   function setTool(t) { opt.tool = t; saveOpt(); if (!['select', 'lasso'].includes(t)) sel = []; paintRibbon(); if (board) paint(); else insertNew(); }
 
   /* ---------- 문서창에 붙이기 ---------- */
@@ -412,7 +451,7 @@
     $$('[data-dw]', view).forEach((b) => { b.onclick = () => { opt.w = +b.dataset.dw; saveOpt(); paintRibbon(); }; });
     $('#dOp').oninput = (e) => { opt.op = +e.target.value; saveOpt(); paintRibbon(); };
     $('#dPalm').onclick = () => { opt.palm = !opt.palm; saveOpt(); paintRibbon(); UI.toast(opt.palm ? '펜과 마우스로만 그려요. 손가락으로는 화면을 넘겨요.' : '손가락으로도 그릴 수 있어요.'); };
-    $('#dHand').onclick = () => UI.toast('손글씨를 글자로 바꾸기는 아직 준비 중이에요. 지금은 그림으로 남아요.');
+    $('#dHand').onclick = toText;
     // 그림판으로 만든 그림을 두 번 누르면 다시 그리기
     view.querySelector('#editorHost').addEventListener('dblclick', (e) => {
       const img = e.target.closest('img'); if (!img || !isDrawing(img.getAttribute('src'))) return;
@@ -423,5 +462,5 @@
     paintRibbon();
   }
   function leave() { if (board) close(); }
-  window.DrawBoard = { bind, ribbonHtml, leave, close, insertNew, isDrawing, parseSrc, exportSrc, newDoc, isOpen: () => !!board };
+  window.DrawBoard = { bind, ribbonHtml, leave, close, insertNew, isDrawing, parseSrc, exportSrc, newDoc, isOpen: () => !!board, place };
 })();

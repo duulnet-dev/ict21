@@ -274,7 +274,13 @@ i.bg-manuscript{background-image:linear-gradient(90deg,#E3B9A9 1px,transparent 1
 
 /* 인쇄(PDF 저장) */
 .print-root{display:none}
+@page{size:A4;margin:25.4mm}
 @media print{
+  html{zoom:1!important;height:auto!important}
+  body{background:#fff!important;height:auto!important;overflow:visible!important}
+  .print-post h1,.print-post h2,.print-post h3{break-after:avoid}
+  .print-post tr,.print-post img{break-inside:avoid}
+  .print-post .content{font-size:18px;orphans:1;widows:1}
   body>*:not(.print-root){display:none!important}
   .print-root{display:block}
   .print-post{page-break-after:always;padding:0}

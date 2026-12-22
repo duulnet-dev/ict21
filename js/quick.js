@@ -41,8 +41,10 @@
     const lines = todoLines(); const cats = Store.categoriesOf(Store.TODO);
     const r = lines.length ? K.parse(lines[0], cats) : null;
     const bits = [];
-    if (r && r.due) bits.push(`<span class="fp">${K.ic('cal', 13, '#6A5CFF')}${esc(K.dueLabel(r.due, true))}</span>`);
-    if (r && r.time) bits.push(`<span class="fp">${K.ic('clock', 13, '#6A5CFF')}${esc(K.timeLabel(r.time))}</span>`);
+    const range = r && K.rangeLabel(r, true);
+    if (range) bits.push(`<span class="fp">${K.ic('cal', 13, '#6A5CFF')}${esc(range)}</span>`);
+    if (!range && r && r.due) bits.push(`<span class="fp">${K.ic('cal', 13, '#6A5CFF')}${esc(K.dueLabel(r.due, true))}</span>`);
+    if (!range && r && r.time) bits.push(`<span class="fp">${K.ic('clock', 13, '#6A5CFF')}${esc(K.timeLabel(r.time))}</span>`);
     if (r && r.repeat) bits.push(`<span class="fp">${K.ic('rep', 13, '#6A5CFF')}${esc(K.repeatLabel(r))}</span>`);
     const c = r && r.categoryId && Store.category(r.categoryId);
     if (c) bits.push(`<span class="fc" style="--c:${esc(c.color)}"><i></i>${esc(c.name)}</span>`);
@@ -163,7 +165,7 @@
       const lines = todoLines(); const cats = Store.categoriesOf(Store.TODO);
       lines.forEach((l) => {
         const r = K.parse(l, cats);
-        Store.newTodo({ title: r.title || l, due: r.due || (r.repeat ? Store.ymd(new Date()) : ''), time: r.time, repeat: r.repeat, categoryId: r.categoryId, tags: r.tags });
+        Store.newTodo({ title: r.title || l, due: r.due || (r.repeat ? Store.ymd(new Date()) : ''), time: r.time, start: r.start, startTime: r.startTime, repeat: r.repeat, categoryId: r.categoryId, tags: r.tags });
       });
       await Store.save(true);
       ed.commands.clearContent(); toast(lines.length > 1 ? `할 일 ${lines.length}개를 담았어요.` : '할 일에 담았어요.'); paintFound();

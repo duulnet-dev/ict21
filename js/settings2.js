@@ -1,7 +1,7 @@
 /* 정창실 2.0 — 설정(시안 ⑦): 왼쪽 탭 + 메뉴 관리. 나머지 탭은 1.0 설정 칸을 그대로 씁니다. */
 (function () {
   const { esc, $, $$ } = UI;
-  const TABS = [['menus', '🧭', '메뉴 관리'], ['lock', '🔒', '잠금·암호'], ['sticky', '🗒️', '포스트잇 모양'], ['keys', '⌨️', '단축키'], ['sync', '☁️', '동기화·백업'], ['font', '🔤', '글꼴·화면'], ['trash', '🗑️', '휴지통']];
+  const TABS = [['menus', '🧭', '메뉴 관리'], ['lock', '🔒', '잠금·암호'], ['sticky', '🗒️', '포스트잇 모양'], ['alarm', '🔔', '알림'], ['catch', '📲', '폰·아이패드에서 담기'], ['keys', '⌨️', '단축키'], ['sync', '☁️', '동기화·백업'], ['font', '🔤', '글꼴·화면'], ['trash', '🗑️', '휴지통']];
   const OLD = { lock: ['lock'], sync: ['drive', 'backup'], trash: ['trash'], drive: ['drive'], backup: ['backup'] };
   const EMOS = ['📚', '🎬', '🍳', '✈️', '💼', '🎵', '🌱', '🧠', '📁', '📝', '🎨', '💰'];
   const KINDS = [['doc', '문서형', '쪽 단위 문서창 (아이디어노트처럼)'], ['scrap', '스크랩형', '링크·사진 카드 (스크랩처럼)'], ['memo', '메모형', '짧은 포스트잇 (메모장처럼)']];
@@ -40,6 +40,24 @@
 
   function simpleTab(tab) {
     if (tab === 'sticky') return `<section class="scard sp"><b>포스트잇 모양</b><div class="d">윈도우 화면에 붙이는 포스트잇(Ctrl+Alt+M)의 모양이에요.</div><div style="display:flex;gap:8px;margin-top:12px">${skinPills()}</div></section>`;
+    if (tab === 'alarm') {
+      const w = Weekly.conf(); const perm = Desk.isApp ? '' : !('Notification' in window) ? '이 브라우저는 알림을 띄울 수 없어요. 홈 화면의 띠로만 알려요.' : Notification.permission === 'granted' ? '' : Notification.permission === 'denied' ? '브라우저 설정에서 이 사이트의 알림이 막혀 있어요. 지금은 홈 화면의 띠로만 알려요.' : '알림을 허락하면 화면 알림도 떠요.';
+      return `<section class="scard sp"><div class="alh"><div><b>수집함 주간 정리 알림</b><div class="d">일주일에 한 번, 수집함에 담아 둔 것이 있으면 알려요. 비어 있으면 알리지 않아요.</div></div>${toggle(w.on, 'id="wkOn" aria-label="수집함 주간 정리 알림"')}</div>
+        <div class="f" style="margin-top:14px"><span class="l">요일</span><div class="alr">${['일', '월', '화', '수', '목', '금', '토'].map((d, i) => `<button type="button" class="pill${w.day === i ? ' dark' : ''}" data-wd="${i}">${d}</button>`).join('')}</div></div>
+        <div class="f" style="margin-top:12px;max-width:180px"><span class="l">시간</span><input type="time" id="wkTime" value="${esc(w.time)}"></div>
+        ${perm ? `<div class="d" style="margin-top:12px">${perm}</div>${!Desk.isApp && 'Notification' in window && Notification.permission === 'default' ? '<button type="button" class="pill" id="wkPerm" style="margin-top:8px">화면 알림 허락하기</button>' : ''}` : ''}
+        <div class="d" style="margin-top:12px">${Desk.isApp ? '프로그램이 켜져 있으면(작은 아이콘으로 숨어 있어도) 윈도우 알림이 떠요.' : '웹에서는 정창실이 열려 있을 때 알림이 떠요.'} 꺼져 있었다면 다음에 열 때 알려요. 이 설정은 기기마다 따로예요.</div></section>`;
+    }
+    if (tab === 'catch') {
+      const base = 'https://duulnet-dev.github.io/ict21/';
+      return `<section class="scard sp"><b>갤럭시 (안드로이드)</b><div class="d">유튜브·인터넷·갤러리에서 「공유하기」를 누르고 정창실을 고르면 수집함에 담겨요.</div>
+        <ol class="ctl"><li>크롬으로 <a href="${base}" target="_blank" rel="noopener">정창실 주소</a>를 열어요.</li><li>오른쪽 위 ⋮ › 「홈 화면에 추가」 › 「설치」를 눌러요.</li><li>이제 다른 앱에서 공유하기 › 「정보창조실천」을 고르면 끝이에요. 글·링크·사진을 담을 수 있어요.</li></ol>
+        <div class="d">예전에 설치해 두었는데 공유 목록에 안 보이면, 홈 화면의 앱을 지우고 다시 설치해 주세요. 지우기 전에 드라이브 동기화가 되어 있는지 꼭 확인해 주세요.</div></section>
+      <section class="scard sp"><b>아이패드·아이폰</b><div class="d">애플 기기는 웹앱이 공유 목록에 바로 나올 수 없어서, 「단축어」 앱으로 한 번만 만들어 두어요.</div>
+        <ol class="ctl"><li>「단축어」 앱에서 + 를 누르고 이름을 「정창실에 담기」로 정해요.</li><li>단축어 정보(ⓘ)에서 「공유 시트에서 보기」를 켜요. 받는 종류는 URL과 텍스트만 남겨요.</li><li>동작 추가 › 「URL 인코딩」을 넣고, 넣을 내용은 「단축어 입력」으로 해요.</li><li>동작 추가 › 「텍스트」를 넣고 아래 주소를 붙여 넣은 다음, 바로 뒤에 「URL로 인코딩된 텍스트」를 이어 붙여요.</li><li>동작 추가 › 「URL 열기」를 넣으면 끝이에요. 사파리에서 공유 › 「정창실에 담기」를 눌러 보세요.</li></ol>
+        <div class="ctc"><code id="ctUrl">${base}share.html#text=</code><button type="button" class="pill" id="ctCopy">주소 복사</button></div>
+        <div class="d">단축어는 사파리로 열려요. 사파리와 홈 화면에 추가한 앱은 저장 공간이 서로 달라서, 사파리에서 연 정창실에도 드라이브를 연결해 두어야 다른 기기로 넘어가요. 사진은 이 방법으로 담을 수 없어요.</div></section>`;
+    }
     if (tab === 'keys') return `<section class="scard sp"><b>단축키</b><div class="d">PC 프로그램(정창실 2.0)이 켜져 있으면 어느 화면에서든 돼요.</div>
       <div class="keysl">${[['Ctrl Alt J', '빠른 기록 창 열기'], ['Ctrl Alt M', '윈도우 포스트잇 열기·닫기'], ['Ctrl K', '찾기'], ['Ctrl S', '지금 저장'], ['Alt ↑ / Alt ↓', '목록에서 순서 바꾸기'], ['Delete', '고른 글 휴지통으로']].map(([k, t]) => `<div><span class="kbd">${k}</span><span>${t}</span></div>`).join('')}</div></section>`;
     if (tab === 'font') {
@@ -77,6 +95,15 @@
     if (tab === 'menus') bindMenus(view);
     $$('[data-skin]', view).forEach((b) => { b.onclick = async () => { Store.state.settings.stickySkin = b.dataset.skin; await Store.save(true); render(view, tab); UI.toast('포스트잇 모양을 바꿨어요.'); }; });
     $$('[data-fs]', view).forEach((b) => { b.onclick = async () => { Store.state.settings.fontScale = +b.dataset.fs; await Store.save(true); applyScale(); render(view, tab); }; });
+    const wk = $('#wkOn');
+    if (wk) {
+      const again = () => render(view, 'alarm');
+      wk.onclick = async () => { await Weekly.set({ on: !Weekly.conf().on }); again(); };
+      $$('[data-wd]', view).forEach((b) => { b.onclick = async () => { await Weekly.set({ day: +b.dataset.wd }); again(); }; });
+      $('#wkTime').onchange = async (e) => { if (e.target.value) { await Weekly.set({ time: e.target.value }); UI.toast('알림 시간을 바꿨어요.'); } };
+      const pm = $('#wkPerm'); if (pm) pm.onclick = async () => { await Notification.requestPermission(); again(); };
+    }
+    const cc = $('#ctCopy'); if (cc) cc.onclick = () => navigator.clipboard.writeText($('#ctUrl').textContent).then(() => UI.toast('주소를 복사했어요.'));
     const un = $('#uName'); if (un) un.onchange = async () => { Store.state.settings.userName = un.value.trim(); await Store.save(true); UI.toast('이름을 저장했어요.'); };
   }
   function applyScale() { document.documentElement.style.zoom = String(Store.state.settings.fontScale || 1); }
