@@ -86,18 +86,16 @@
     location.hash = '#/menu/' + m.id;
   }
 
-  // 오늘의 명언(시안 ⑧)은 2차에서 만들어요 — 그동안은 보관함 목록만
-  function renderQuotesSoon(view) {
-    const qs = Store.quotes();
-    view.innerHTML = `<div class="ph"><div><div class="crumb">매일 아침 하나씩, 홈에도 보여요</div><h1>오늘의 명언 <span class="cn">${qs.length}</span></h1></div></div>
-      <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${qs.length ? qs.map((q) => `<div class="cardv" style="padding:16px 18px;gap:10px"><p style="margin:0;font-family:var(--serif);font-size:15px;line-height:1.6;letter-spacing:-0.02em">“${esc(q.text)}”</p><span class="m">${esc(q.author || '')}</span></div>`).join('') : '<div class="empty4">홈의 명언 띠에서 ♡를 누르면 여기에 모여요. 명언 화면은 곧 시안대로 만들어요.</div>'}</div>`;
-  }
-
   // 잠긴 메뉴(일기 등) 안인지: 들어갈 때 따로 4자리
   const lockedId = (id) => { const m = Store.menu(id); return !!(m && m.locked); };
   const inDiary = (r) => { const p = (r || '').slice(2).split('/'); return (p[0] === 'menu' || p[0] === 'new') ? lockedId(p[1]) : p[0] === 'edit' && !!Store.post(p[1]) && lockedId(Store.post(p[1]).menuId); };
 
+  // 글이나 카드를 열었다 돌아오면 보던 자리로
+  const seen = {}; const isDetail = (r) => /^#\/(edit|memo|todo\/i)\/./.test(r) && !r.startsWith('#/memo/c') || /^#\/quotes\/tips\/./.test(r);
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
   async function go(keep) {
+    if (!keep) seen[route || '#/'] = window.scrollY;
     const prev = route; route = location.hash || '#/';
     if (!keep && (prev.startsWith('#/edit/') || prev.startsWith('#/new/'))) Editor.leave();
     if (prev.startsWith('#/memo') && !(location.hash || '').startsWith('#/memo')) Memo.leave();
@@ -120,9 +118,11 @@
     else if (parts[0] === 'settings') Settings.render(view, parts[1]);
     else if (parts[0] === 'search') Home.renderSearch(view, decodeURIComponent(parts.slice(1).join('/')));
     else if (parts[0] === 'star') Home.renderStar(view);
+    else if (parts[0] === 'quotes' && parts[1] === 'tips') Tips.render(view, parts[2], parts[3]);
     else if (parts[0] === 'quotes') Home.renderQuotes(view);
     else if (parts[0] === 'todo') Todo.render(view, parts[1], parts[2]);
     else Home.renderHome(view);
+    if (!keep && isDetail(prev) && !isDetail(route)) window.scrollTo(0, seen[route] || 0);
     renderNav();
   }
 
@@ -164,7 +164,7 @@
     Store.onChange((info) => {
       if (!info || !info.external) return;
       renderNav();
-      if (route.startsWith('#/edit/') || route.startsWith('#/new/') || document.querySelector('.modal-back, .cm-back')) return;
+      if (route.startsWith('#/edit/') || route.startsWith('#/new/') || /^#\/quotes\/tips\/(new|edit)/.test(route) || document.querySelector('.modal-back, .cm-back')) return;
       if (route.startsWith('#/todo') && document.activeElement && document.activeElement.closest('.tdpage') && document.activeElement.matches('input,textarea,select')) return;
       const y = window.scrollY; go(true); window.scrollTo(0, y);
     });

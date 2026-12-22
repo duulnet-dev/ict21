@@ -1,8 +1,8 @@
 /* 오프라인에서도 열리도록 앱 파일과 글꼴을 저장해 둡니다. 앱 파일을 고치면 VERSION을 올리세요. */
-const VERSION = 'jcs2-v7';
+const VERSION = 'jcs2-v8';
 const SHARE = 'jcs2-share'; // 공유하기로 받은 것을 share.html이 꺼내 갈 때까지 맡아 두는 곳
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'css/app.css', 'css/desk2.css', 'css/share.css', 'quick.html', 'sticky.html', 'share.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/samples.js', 'js/quotes-data.js', 'js/store.js', 'js/zip.js', 'js/ui.js', 'js/sortable.js', 'js/lock.js', 'js/icons.js', 'js/home.js', 'js/catmanage.js', 'js/pager.js', 'js/docui.js', 'js/handwrite.js', 'js/drawboard.js', 'js/editor.js', 'js/memo.js', 'js/backup.js', 'js/settings.js', 'js/settings2.js', 'js/quick.js', 'js/sticky.js', 'js/sync.js', 'js/desk.js', 'js/todokit.js', 'js/todo.js', 'js/weekly.js', 'js/share.js', 'js/app.js', 'js/vendor/docx.iife.js', 'js/vendor/tiptap.bundle.js'];
+  'js/samples.js', 'js/quotes-data.js', 'js/quotes-en.js', 'js/quotes-world.js', 'js/tips-data.js', 'js/store.js', 'js/zip.js', 'js/ui.js', 'js/sortable.js', 'js/lock.js', 'js/icons.js', 'js/more.js', 'js/home.js', 'js/tips.js', 'js/catmanage.js', 'js/pager.js', 'js/docui.js', 'js/handwrite.js', 'js/drawboard.js', 'js/editor.js', 'js/memo.js', 'js/backup.js', 'js/settings.js', 'js/settings2.js', 'js/quick.js', 'js/sticky.js', 'js/sync.js', 'js/desk.js', 'js/todokit.js', 'js/todo.js', 'js/weekly.js', 'js/share.js', 'js/app.js', 'js/vendor/docx.iife.js', 'js/vendor/tiptap.bundle.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== 'ict-fonts' && k !== SHARE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 // 갤럭시 「공유하기」: 받은 글·링크·사진을 맡아 두고 담는 화면으로 넘겨요

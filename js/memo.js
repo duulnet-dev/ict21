@@ -213,14 +213,19 @@
     $$('[data-f]', view).forEach((b) => { b.onclick = () => { st.filter = b.dataset.f; keep(); render(view, null, catId); }; });
     $$('[data-l]', view).forEach((b) => { b.onclick = () => { st.layout = b.dataset.l; keep(); render(view, null, catId); }; });
     $('#mSort').onchange = (e) => { st.sort = e.target.value; keep(); render(view, null, catId); };
-    clearTimeout(rt); window.onresize = () => { clearTimeout(rt); rt = setTimeout(() => { if ($('#mBody')) paintBody(view, list(catId).filter(flt[2])); }, 150); };
+    clearTimeout(rt); window.onresize = () => { clearTimeout(rt); rt = setTimeout(() => { if ($('#mBody')) paintBody(view, list(catId).filter(flt[2])); More.paint(); }, 150); };
     function paintBody(v, items) {
       const body = $('#mBody', v);
       if (!items.length) { body.innerHTML = `<div class="empty4">${st.filter === 'all' ? '아직 메모가 없어요. 위 칸에 적고 Enter를 눌러 보세요.' : '여기에 해당하는 메모가 없어요.'}</div>`; return; }
-      if (st.layout === 'list') { body.innerHTML = `<div class="mlist">${items.map((m) => row(m)).join('')}</div>`; return; }
+      const mkey = `memo/${catId || ''}/${st.filter}/${st.sort}`; const n = More.count(mkey, 24);
+      if (st.layout === 'list') { body.innerHTML = `<div class="mlist">${items.slice(0, n).map((m) => row(m)).join('')}</div>`; const box = body.firstElementChild; More.attach({ key: mkey, box, total: items.length, per: 24, add: (a, b) => box.insertAdjacentHTML('beforeend', items.slice(a, b).map((m) => row(m)).join('')) }); return; }
       const w = body.clientWidth || v.clientWidth; const cols = w > 1000 ? 4 : w > 720 ? 3 : w > 440 ? 2 : 1;
-      const colsHtml = Array.from({ length: cols }, (_, c) => `<div>${items.filter((_, i) => i % cols === c).map(postit).join('')}</div>`).join('');
+      const colsHtml = Array.from({ length: cols }, (_, c) => `<div>${items.slice(0, n).filter((_, i) => i % cols === c).map(postit).join('')}</div>`).join('');
       body.innerHTML = `<div class="mgrid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${colsHtml}</div>`;
+      // 쪽지는 세로 칸마다 나누어 놓여서, 이어지는 것도 차례대로 칸에 붙여요
+      const box = body.firstElementChild; let put = Math.min(n, items.length);
+      const pos = () => Math.min(items.length, Math.max(1, Array.from(box.querySelectorAll('.pi')).filter((x) => x.getBoundingClientRect().top < window.innerHeight - 40).length));
+      More.attach({ key: mkey, box, total: items.length, per: 24, pos, add: (a, b) => { for (; put < b; put++) box.children[put % cols].insertAdjacentHTML('beforeend', postit(items[put])); } });
     }
     $('#mBody').addEventListener('click', async (e) => {
       const card = e.target.closest('.pi'); if (!card) return;
