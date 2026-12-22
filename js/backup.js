@@ -114,19 +114,23 @@ ${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-styl
     else posts = Store.postsOf(r.scope.slice(2));
     if (!posts.length) { UI.toast('내보낼 글이 없어요.'); return; }
     const name = r.scope.startsWith('m:') ? Store.menu(r.scope.slice(2)).name : r.scope === 'sel' ? '선택한 글' : '모든 글';
-    if (r.fmt === 'pdf') printPosts(posts, r.bg); else exportDocx(posts, name);
+    if (r.fmt === 'pdf') printPosts(posts, r.bg, posts.length === 1 ? posts[0].title : name); else exportDocx(posts, name);
   }
 
-  async function printPosts(posts, withBg) {
-    const root = $('#printRoot');
+  async function printPosts(posts, withBg, name) {
+    const root = $('#printRoot'); const oldTitle = document.title;
     UI.loadPostFonts(posts);
     root.innerHTML = posts.map((p) => `<section class="print-post ${withBg ? 'bg-' + p.bg : ''}" style="font-family:${esc(UI.fontCss(p.font))};${UI.paperVars(p)}"><h1>${esc(p.title || '제목 없음')}</h1><div class="when">${UI.fmtLong(p.createdAt)}</div><div class="content">${p.html}</div></section>`).join('');
     await Promise.all(Array.from(root.querySelectorAll('img')).map((i) => (i.decode ? i.decode().catch(() => {}) : null)));
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    const clear = () => { root.innerHTML = ''; window.removeEventListener('afterprint', clear); };
+    if (name) document.title = safeName(name); // 저장 창의 파일 이름이 돼요
+    const clear = () => { root.innerHTML = ''; document.title = oldTitle; window.removeEventListener('afterprint', clear); };
     window.addEventListener('afterprint', clear);
     window.print();
   }
+
+  const safeName = (n) => (String(n || '').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').trim().slice(0, 80) || '제목 없음');
+  function savePdf(posts) { UI.toast('인쇄 창이 열리면 「대상(프린터)」을 「PDF로 저장」으로 두고 저장을 눌러 주세요.'); setTimeout(() => printPosts(posts, true, posts[0].title || '제목 없음'), 700); }
 
   // ---- DOCX (워드, 한글, 구글 문서, 리브레오피스에서 열림) ----
   function loadDocxLib() {
@@ -191,7 +195,7 @@ ${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-styl
     const ALIGN = { center: 'CENTER', right: 'RIGHT', justify: 'JUSTIFIED' };
     function para(runs, el, extra) {
       const a = el && ALIGN[(el.style || {}).textAlign];
-      const lhv = parseFloat((el && el.style && el.style.lineHeight) || ''); const line = lhv > 0 && lhv < 6 ? Math.round(240 * lhv * 1.15) : 380;
+      const lhv = parseFloat((el && el.style && el.style.lineHeight) || ''); const line = lhv > 0 && lhv < 6 ? Math.round(240 * lhv) : 384;
       return new D.Paragraph(Object.assign({ children: runs.length ? runs : [new D.TextRun('')], spacing: { line, after: 60 }, alignment: a ? D.AlignmentType[a] : undefined }, extra || {}));
     }
     function blocks(container, fmt, out) {
@@ -231,11 +235,11 @@ ${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-styl
       children.push(new D.Paragraph({ spacing: { after: 240 }, children: [new D.TextRun({ text: UI.fmtLong(p.createdAt), color: '6B6052', size: 20 })] }));
       blocks(host, { font, size: 24 }, children);
     });
-    const doc = new D.Document({ creator: '정보, 창조 그리고 실천', title: name, styles: { default: { document: { run: { font: 'Malgun Gothic', size: 24 } } } }, sections: [{ properties: { page: { margin: { top: 1300, bottom: 1300, left: 1200, right: 1200 } } }, children }] });
+    const doc = new D.Document({ creator: '정보, 창조 그리고 실천', title: name, styles: { default: { document: { run: { font: 'Malgun Gothic', size: 24 } }, heading1: { run: { font: 'Batang', size: 36, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } }, heading2: { run: { font: 'Batang', size: 28, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } }, heading3: { run: { font: 'Batang', size: 25, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } } } }, sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } }, children }] });
     const blob = await D.Packer.toBlob(doc);
-    UI.download(blob, `ict-${UI.fmtStamp()}.docx`);
+    UI.download(blob, posts.length === 1 ? safeName(posts[0].title) + '.docx' : `${safeName(name)}-${UI.fmtStamp()}.docx`);
     UI.toast('워드(DOCX) 파일을 만들었어요.');
   }
 
-  window.Backup = { makeBackup, restoreFrom, exportFlow, readableHtml, extractImages };
+  window.Backup = { savePdf, saveDocx: exportDocx, makeBackup, restoreFrom, exportFlow, readableHtml, extractImages };
 })();

@@ -37,13 +37,13 @@
   const K = window.TodoKit;
   function todayTodos() {
     const today = new Date().toDateString();
-    return Store.todos().filter((p) => (!p.done && p.due && K.diffDays(p.due) <= 0) || (p.done && p.doneAt && new Date(p.doneAt).toDateString() === today && (!p.due || K.diffDays(p.due) <= 0)))
-      .sort((a, b) => (a.done - b.done) || (K.diffDays(a.due) - K.diffDays(b.due)) || ((a.time ? 0 : 1) - (b.time ? 0 : 1)) || (a.time || '').localeCompare(b.time || '') || ((a.order || 0) - (b.order || 0)));
+    return Store.todos().filter((p) => (!p.done && K.dayOf(p) != null && K.dayOf(p) <= 0) || (p.done && p.doneAt && new Date(p.doneAt).toDateString() === today && (K.dayOf(p) == null || K.dayOf(p) <= 0)))
+      .sort((a, b) => (a.done - b.done) || (K.dayOf(a) - K.dayOf(b)) || ((a.time ? 0 : 1) - (b.time ? 0 : 1)) || (a.time || '').localeCompare(b.time || '') || ((a.order || 0) - (b.order || 0)));
   }
   function todoMeta(p) {
     const bits = [];
-    if (K.diffDays(p.due) < 0) bits.push(`<span style="color:#C2410C">${esc(K.dueLabel(p.due))}</span>`);
-    if (p.time) bits.push(esc(K.timeLabel(p.time)));
+    if (K.dayOf(p) < 0) bits.push(`<span style="color:#C2410C">${esc(K.dueLabel(p.due))}</span>`);
+    if (p.start) bits.push(esc(K.rangeLabel(p))); else if (p.time) bits.push(esc(K.timeLabel(p.time)));
     if (p.repeat) bits.push(esc(K.repeatLabel(p)));
     if ((p.subs || []).length) bits.push(`${p.subs.filter((x) => x.done).length}/${p.subs.length}`);
     if (p.starred) bits.push('★');
@@ -98,8 +98,8 @@
       e.preventDefault(); const v = box.value.trim(); if (!v) return;
       if (skin() === 'paper') {
         const r = K.parse(v, Store.categoriesOf(Store.TODO));
-        Store.newTodo({ title: r.title || v, due: r.due || Store.ymd(new Date()), time: r.time, repeat: r.repeat, categoryId: r.categoryId, tags: r.tags });
-        if (r.due && K.diffDays(r.due) > 0) toast(`${K.dueLabel(r.due)} 할 일로 넣었어요.`);
+        Store.newTodo({ title: r.title || v, due: r.due || Store.ymd(new Date()), time: r.time, start: r.start, startTime: r.startTime, repeat: r.repeat, categoryId: r.categoryId, tags: r.tags });
+        if (r.due && K.dayOf(r) > 0) toast(`${K.dueLabel(K.anchor(r))} 할 일로 넣었어요.`);
         render(); const nb0 = $('#sNew'); if (nb0) nb0.focus(); return;
       }
       const m = Store.newMemo(v, { v2: true, color: 'butter' }); Store.updatePost(m.id, { title: v.slice(0, 60), html: '<p></p>', text: v, v2: true });

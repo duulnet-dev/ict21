@@ -1,0 +1,25 @@
+/* 공유하기로 담는 화면(갤럭시 「공유하기」, 아이패드 단축어) */
+:root{--v:#6A5CFF;--ink:#23263A;--muted:#7D8199;--line:#E6E7F2}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;font-family:'Inter','IBM Plex Sans KR',system-ui,sans-serif;color:var(--ink);letter-spacing:-0.015em;background:linear-gradient(135deg,#E3DEFF,#D7EEFF 60%,#FFE3D6)}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+.sh{width:100%;max-width:440px;background:#fff;border-radius:22px;padding:20px;box-shadow:0 30px 60px -20px rgba(50,60,150,.35);display:flex;flex-direction:column;gap:16px}
+.sh header{display:flex;align-items:center;gap:10px;font-size:15px}
+.lg{width:26px;height:26px;border-radius:8px;background:conic-gradient(from 200deg,#6A5CFF,#4FB3FF,#5EE0C0,#FFB36B,#FF7A9C,#6A5CFF);display:flex;align-items:center;justify-content:center;flex:none}
+.lg b{width:11px;height:11px;border-radius:50%;background:#fff}
+#shBody{display:flex;flex-direction:column;gap:14px}
+.wait{margin:0;color:var(--muted);font-size:14px}
+.ok{display:flex;align-items:center;gap:8px;margin:0;font-size:18px;font-weight:700;font-family:'Hahmlet',serif}
+.ok i{width:26px;height:26px;border-radius:50%;background:#22B38A;color:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:14px;font-family:Inter}
+.it{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#FAFAFE;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.55;overflow-wrap:anywhere}
+.it b{font-size:14.5px}
+.it span{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.it .ph{display:flex;gap:6px;flex-wrap:wrap}
+.it .ph img{width:72px;height:72px;object-fit:cover;border-radius:10px}
+textarea,.sh input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:16px;line-height:1.5;resize:vertical;background:#fff}
+textarea:focus,.sh input:focus{outline:2px solid #C9C2FF;border-color:var(--v)}
+.row{display:flex;gap:8px}
+.row button{flex:1;height:46px;border-radius:13px;border:1px solid var(--line);background:#fff;font-size:15px;font-weight:700;cursor:pointer}
+.row .go{border:0;color:#fff;background:linear-gradient(135deg,#7B6CFF,#5A8BFF);box-shadow:0 6px 14px rgba(106,92,255,.28)}
+.nt{margin:0;font-size:12.5px;line-height:1.6;color:var(--muted)}

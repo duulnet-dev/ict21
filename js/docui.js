@@ -2,7 +2,7 @@
 (function () {
   const { esc, $, $$ } = UI;
   let ed = null; let post = null; let fns = null; let zoom = +(localStorage.getItem('jcs2-zoom') || 100);
-  const PAGE_H = 880;
+  const PAGE_H = Pager.STEP;
 
   function setZoom(z) {
     zoom = Math.max(50, Math.min(200, z)); localStorage.setItem('jcs2-zoom', zoom);
@@ -21,13 +21,12 @@
   }
   function pages() {
     const p = $('#paper'); const t = $('#dThumbs'); if (!p || !t) return;
-    const n = Math.max(1, Math.ceil((p.scrollHeight - 4) / PAGE_H));
+    const n = Pager.count;
     const c = $('#dCenter'); const z = zoom / 100;
-    const curP = Math.min(n, Math.floor((c.scrollTop / z) / PAGE_H) + 1);
+    const curP = Math.min(n, Math.floor((c.scrollTop / z + Pager.PH / 3) / PAGE_H) + 1);
     const lines = '<i style="width:60%"></i><i style="width:90%"></i><i style="width:85%"></i><i style="width:92%"></i><i style="width:70%"></i><i style="width:88%"></i><i style="width:80%"></i>';
     t.innerHTML = Array.from({ length: n }, (_, i) => `<button type="button" class="th${i + 1 === curP ? ' on' : ''}" data-pg="${i}"><span class="pg">${lines}</span><span class="n">${i + 1}</span></button>`).join('');
     $('#stPage').textContent = `${curP} / ${n}쪽`;
-    p.style.setProperty('--pages', n);
   }
   function count() { const e = $('#stChars'); if (e && ed) e.textContent = '글자 ' + (ed.getText().replace(/\s/g, '').length + ($('#edTitle').value || '').replace(/\s/g, '').length).toLocaleString(); }
   function paintStyle() {
@@ -64,7 +63,7 @@
     $('#edFind').onclick = findReplace;
     $('#edStar').onclick = () => { const v = !Store.post(post.id).starred; Store.updatePost(post.id, { starred: v }); const s = $('#edStar'); s.textContent = v ? '★' : '☆'; s.classList.toggle('on', v); };
     $('#edLockNow').onclick = () => { fns.saveNow(); Lock.diaryClose(); Lock.lockNow(); };
-    $('#edExport').onclick = () => { fns.saveNow(); Backup.exportFlow([post.id]); };
+    $$('[data-save]', view).forEach((b) => { b.onclick = () => { fns.saveNow(); const x = [Store.post(post.id)]; if (b.dataset.save === 'pdf') Backup.savePdf(x); else Backup.saveDocx(x, x[0].title || '제목 없음'); }; });
     $('#edTitle').addEventListener('input', () => { $('#docTitle').textContent = $('#edTitle').value || '제목 없음'; outline(); count(); });
     $$('[data-bg2]', view).forEach((b) => { b.onclick = () => { const t = $(`#edTools [data-bg="${b.dataset.bg2}"]`); if (t) t.click(); paintStyle(); }; });
     $$('[data-zoom]', view).forEach((b) => { b.onclick = () => setZoom(+b.dataset.zoom === 0 ? 100 : zoom + (+b.dataset.zoom)); pages(); });
@@ -85,5 +84,5 @@
     refresh();
   }
   let ut;
-  window.DocUI = { bind, refresh };
+  window.DocUI = { bind, refresh, pages };
 })();

@@ -156,7 +156,7 @@
     Sync.onStatus(paintSync); paintSync();
     $('#syncBtn').onclick = () => (Sync.cfg.connected ? Sync.syncNow(true) : (location.hash = '#/settings/sync'));
     go();
-    Todo.start();
+    Todo.start(); Weekly.start();
     // 상주 프로그램: 바깥 링크는 브라우저로, 빠른 기록·포스트잇에서 「열기」를 누르면 그 화면으로
     Desk.catchLinks();
     Desk.listen('go', (hash) => { if (hash && hash !== location.hash) location.hash = hash; });
@@ -169,7 +169,7 @@
       const y = window.scrollY; go(true); window.scrollTo(0, y);
     });
     if (Desk.isApp) document.documentElement.classList.add('in-app');
-    if (!Desk.isApp && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (!Desk.isApp && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && typeof e.data.go === 'string' && e.data.go.startsWith('#/')) location.hash = e.data.go; }); }
   }
 
   window.App = { renderNav, addMenuFlow, go };

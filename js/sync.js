@@ -184,14 +184,56 @@
   // 올릴 글에서 사진을 떼어 내고, 드라이브에 아직 없는 사진만 올려요
   async function prepareUpload(posts, images) {
     const out = posts.map(stripPost);
-    const map = Object.assign({}, images || {});
+    const map = {}; // 지금 글에 쓰인 사진만 적어요
     for (const n of refsOf(out)) {
-      if (map[n]) continue;
-      if (cfg.imgs[n]) { map[n] = cfg.imgs[n]; continue; }
+      if (images && images[n]) { map[n] = images[n]; continue; }
+      if (cfg.imgs[n] && await imgAlive(cfg.imgs[n])) { map[n] = cfg.imgs[n]; continue; }
       const id = await uploadImg(n);
-      if (id) { map[n] = id; cfg.imgs[n] = id; saveCfg(); }
+      if (id) { map[n] = id; cfg.imgs[n] = id; alive.add(id); saveCfg(); }
     }
     return { posts: out, images: map };
+  }
+  // 예전에 올린 사진이 정리되어 휴지통에 갔다면 다시 올려야 해요
+  const alive = new Set();
+  async function imgAlive(id) {
+    if (alive.has(id)) return true;
+    try { const m = await (await api(API + '/files/' + id + '?fields=id,trashed')).json(); if (m.trashed) return false; alive.add(id); return true; } catch (e) { if (/ 404$/.test(e.message)) return false; throw e; }
+  }
+
+  // ---- 안 쓰는 사진 정리 ----
+  // 어느 글에도(앱 휴지통의 글 포함) 쓰이지 않는 사진만 드라이브 휴지통으로 옮겨요. 드라이브 휴지통에서 30일 동안 되살릴 수 있어요.
+  // 올린 지 하루가 안 된 사진은 다른 기기가 막 올리는 중일 수 있어 그대로 둬요.
+  const DAY = 864e5;
+  async function usedOnDrive() {
+    const r = JSON.parse(await (await api(API + '/files/' + cfg.fileId + '?alt=media')).text());
+    if (!r.imagesSeparate || !Array.isArray(r.posts)) throw new Error('드라이브의 글 목록을 읽지 못해 사진 정리를 건너뛰었어요.');
+    return refsOf(r.posts);
+  }
+  const setTrashed = (id, on) => api(API + '/files/' + id + '?fields=id', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: on }) });
+  async function cleanImages() {
+    const used = await usedOnDrive();
+    refsOf(Store.state.posts.map(stripPost)).forEach((n) => used.add(n));
+    const q = `'${await imgFolder()}' in parents and trashed=false and createdTime < '${new Date(Date.now() - DAY).toISOString()}'`;
+    const spare = []; let page = '';
+    do {
+      const r = await (await api(API + '/files?spaces=drive&pageSize=1000&fields=nextPageToken,files(id,name)&q=' + encodeURIComponent(q) + (page ? '&pageToken=' + encodeURIComponent(page) : ''))).json();
+      (r.files || []).forEach((x) => { if (/^[0-9a-z]+\.[a-z]+$/.test(x.name) && !used.has(x.name)) spare.push(x); });
+      page = r.nextPageToken || '';
+    } while (page);
+    for (const x of spare) { await setTrashed(x.id, true); alive.delete(x.id); if (cfg.imgs[x.name] === x.id) delete cfg.imgs[x.name]; }
+    let n = spare.length;
+    if (n) { // 정리하는 사이 다른 기기가 그 사진을 다시 썼다면 되돌려요
+      const again = await usedOnDrive();
+      for (const x of spare) if (again.has(x.name)) { await setTrashed(x.id, false); n--; }
+    }
+    cfg.cleanAt = Date.now(); cfg.cleanCount = n; saveCfg();
+    return n;
+  }
+  async function cleanNow() {
+    if (!cfg.connected) throw new Error('먼저 드라이브에 연결해 주세요.');
+    await syncNow(true);
+    if (status !== 'ok') throw new Error(lastError || '동기화를 먼저 마쳐야 해요. 잠시 뒤 다시 눌러 주세요.');
+    busy = true; try { return await cleanImages(); } finally { busy = false; }
   }
 
   const version = async (id) => (await (await api(API + '/files/' + id + '?fields=version')).json()).version;
@@ -246,6 +288,12 @@
     return { menus, posts, categories, quotes, tombs, conflicts: conflicts.length };
   }
 
+  // 하루에 한 번, 동기화가 끝난 뒤 조용히 정리해요. 실패해도 동기화에는 영향이 없어요.
+  async function dailyClean() {
+    if (Date.now() - (cfg.cleanAt || 0) < DAY || dirty) return;
+    try { await cleanImages(); } catch (e) { console.warn('사진 정리', e.message); cfg.cleanAt = Date.now() - DAY + 36e5; saveCfg(); }
+  }
+
   // ---- 동기화 한 번 ----
   const blocked = () => /^#\/(edit|new)\//.test(location.hash) || document.querySelector('#modalRoot > *');
   async function syncNow(interactive) {
@@ -263,7 +311,7 @@
       if (window.Editor && /^#\/edit\//.test(location.hash)) Editor.saveNow();
       const id = await ensureFile();
       // 가벼운 확인: 드라이브 판 번호가 그대로이고 이 기기도 바뀐 게 없으면 내려받지 않아요
-      if (!interactive && !dirty && cfg.lastVersion && (await version(id)) === cfg.lastVersion) { setStatus('ok'); return; }
+      if (!interactive && !dirty && cfg.lastVersion && (await version(id)) === cfg.lastVersion) { setStatus('ok'); await dailyClean(); return; }
       dirty = false; setStatus('syncing');
       let result;
       for (let tries = 0; tries < 3; tries++) {
@@ -275,7 +323,8 @@
         if (remote.posts) remote.posts = await hydrate(remote.posts, remote.images);
         result = merge(s, remote);
         const localChanged = sig(result.posts) !== sig(s.posts) || sig(result.menus) !== sig(s.menus) || sig(result.categories) !== sig(s.categories || []) || sig(result.quotes) !== sig(s.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(s.tombs || {});
-        const remoteChanged = (!remote.imagesSeparate && (remote.posts || []).some((p) => (p.html || '').indexOf('data:image') >= 0)) || sig(result.posts) !== sig(remote.posts || []) || sig(result.menus) !== sig(remote.menus || []) || sig(result.categories) !== sig(remote.categories || []) || sig(result.quotes) !== sig(remote.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(remote.tombs || {});
+        const used = refsOf(result.posts.map(stripPost));
+        const remoteChanged = Object.keys(remote.images || {}).some((n) => !used.has(n)) || (!remote.imagesSeparate && (remote.posts || []).some((p) => (p.html || '').indexOf('data:image') >= 0)) || sig(result.posts) !== sig(remote.posts || []) || sig(result.menus) !== sig(remote.menus || []) || sig(result.categories) !== sig(remote.categories || []) || sig(result.quotes) !== sig(remote.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(remote.tombs || {});
         if (remoteChanged) {
           if (await version(id) !== v) continue; // 그 사이 다른 기기가 올렸으면 다시 받아서 합치기
           const up0 = await prepareUpload(result.posts, remote.images);
@@ -340,7 +389,7 @@
   }
 
   window.Sync = {
-    start, connect, disconnect, syncNow, isHttps, label, isDesk: DESK,
+    start, connect, disconnect, syncNow, cleanNow, isHttps, label, isDesk: DESK,
     get status() { return status; }, get error() { return lastError; }, get cfg() { return cfg; },
     onStatus: (fn) => watchers.add(fn),
   };

@@ -316,7 +316,7 @@
   }
 
   // ---- 할 일: menuId 'todo'로 글과 같은 목록에 저장(휴지통·검색·백업·동기화를 함께 씀) ----
-  // 필드: title, done, doneAt, due('YYYY-MM-DD'|''), time('HH:MM'|''), remind(분 전, -1=없음), repeat(null|{kind:'daily'|'weekdays'|'weekly'|'monthly'}),
+  // 필드: title, done, doneAt, due('YYYY-MM-DD'|''), time('HH:MM'|''), remind(분 전, -1=없음), repeat(null|{kind:'daily'|'weekdays'|'weekly'|'monthly'|'yearly', day}), start·startTime(시작, 없으면 ''; due·time이 종료),
   //       starred, categoryId, subs[{id,t,done}], note, linkId(연결된 글 id), order
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const esc0 = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -324,7 +324,7 @@
   function todos() { return state.posts.filter((p) => p.menuId === TODO && !p.deletedAt); }
   function newTodo(fields) {
     const t = now(); const list = todos();
-    const p = Object.assign({ id: uid('t'), menuId: TODO, title: '', done: false, doneAt: null, due: '', time: '', remind: 10, repeat: null, starred: false, categoryId: null, subs: [], note: '', linkId: null, tags: [],
+    const p = Object.assign({ id: uid('t'), menuId: TODO, title: '', done: false, doneAt: null, start: '', startTime: '', due: '', time: '', remind: 10, repeat: null, starred: false, categoryId: null, subs: [], note: '', linkId: null, tags: [],
       order: list.length ? Math.min(...list.map((x) => x.order || 0)) - 1 : 0, createdAt: t, updatedAt: t, deletedAt: null }, fields || {});
     p.text = todoText(p); p.html = '<p>' + esc0(p.title) + '</p>';
     state.posts.push(p); save(); return p;
@@ -344,7 +344,8 @@
       if (r.kind === 'daily') d.setDate(d.getDate() + 1);
       else if (r.kind === 'weekdays') { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
       else if (r.kind === 'weekly') d.setDate(d.getDate() + 7);
-      else if (r.kind === 'monthly') { const day = base.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+      else if (r.kind === 'yearly') { const day = r.day || base.getDate(); const m = base.getMonth(); d.setDate(1); d.setFullYear(d.getFullYear() + 1); d.setMonth(m); d.setDate(Math.min(day, new Date(d.getFullYear(), m + 1, 0).getDate())); }
+      else if (r.kind === 'monthly') { const day = r.day || base.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
     };
     step(); while (d < today) step();
     return ymd(d);
@@ -356,7 +357,10 @@
     updateTodo(id, { done: on, doneAt: on ? now() : null });
     if (on && p.repeat && !p.spawned) {
       p.spawned = true;
-      newTodo({ title: p.title, due: nextDue(p), time: p.time, remind: p.remind, repeat: p.repeat, starred: p.starred, categoryId: p.categoryId, note: p.note, linkId: p.linkId, tags: (p.tags || []).slice(), subs: (p.subs || []).map((x) => ({ id: uid('s'), t: x.t, done: false })), order: p.order });
+      const next = nextDue(p); let start = '';
+      if (p.start) { const gap = Math.round((new Date((p.due || p.start) + 'T00:00:00') - new Date(p.start + 'T00:00:00')) / 864e5); const d = new Date(next + 'T00:00:00'); d.setDate(d.getDate() - gap); start = ymd(d); }
+      const rep = /^(monthly|yearly)$/.test(p.repeat.kind) && p.due ? Object.assign({}, p.repeat, { day: p.repeat.day || +p.due.slice(8) }) : p.repeat;
+      newTodo({ title: p.title, due: next, start, startTime: p.startTime || '', time: p.time, remind: p.remind, repeat: rep, starred: p.starred, categoryId: p.categoryId, note: p.note, linkId: p.linkId, tags: (p.tags || []).slice(), subs: (p.subs || []).map((x) => ({ id: uid('s'), t: x.t, done: false })), order: p.order });
     }
     return p;
   }

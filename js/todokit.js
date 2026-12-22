@@ -8,10 +8,12 @@
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const parseYmd = (s) => (s ? new Date(s + 'T00:00:00') : null);
   const diffDays = (s) => (s ? Math.round((parseYmd(s) - today0()) / 86400000) : null);
+  // 2월 30일처럼 없는 날은 그달 마지막 날로
+  const clampDate = (y, m, d) => new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate()));
   const DAYN = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 };
 
   // 글에서 날짜·시간·반복·분류(#이름)를 찾아 떼어 내요. 찾은 것은 found에 원래 글자로 남겨요(화면에 칩으로 보여 줄 때)
-  function parse(input, cats) {
+  function parseOne(input, cats) {
     let s = ' ' + String(input || '').replace(/\s+/g, ' ') + ' ';
     const out = { title: '', due: '', time: '', repeat: null, categoryId: null, tags: [], found: [] };
     const take = (re, fn) => { s = s.replace(re, (...m) => { const r = fn(...m); if (r === false) return m[0]; out.found.push(m[0].trim()); return ' '; }); };
@@ -20,7 +22,9 @@
     take(/\s(매일)(?=\s)/, () => { out.repeat = { kind: 'daily' }; if (!out.due) out.due = ymd(T); });
     take(/\s(평일마다|평일)(?=\s)/, () => { out.repeat = { kind: 'weekdays' }; });
     take(/\s매주\s?([일월화수목금토])요일?(?=\s|마다)/, (m, d) => { out.repeat = { kind: 'weekly' }; let x = T; while (x.getDay() !== DAYN[d]) x = addDays(x, 1); out.due = ymd(x); });
-    take(/\s매월\s?(\d{1,2})일(?=\s)/, (m, d) => { out.repeat = { kind: 'monthly' }; let x = new Date(T.getFullYear(), T.getMonth(), +d); if (x < T) x = new Date(T.getFullYear(), T.getMonth() + 1, +d); out.due = ymd(x); });
+    take(/\s(?:매년|해마다)\s?(\d{1,2})월\s?(\d{1,2})일(?:마다)?(?=\s)/, (m, mo, d) => { if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return false; out.repeat = { kind: 'yearly', month: +mo, day: +d }; let x = clampDate(T.getFullYear(), +mo - 1, +d); if (x < T) x = clampDate(T.getFullYear() + 1, +mo - 1, +d); out.due = ymd(x); });
+    take(/\s(?:매월|매달)\s?말일(?:마다)?(?=\s)/, () => { out.repeat = { kind: 'monthly', day: 31 }; out.due = ymd(clampDate(T.getFullYear(), T.getMonth(), 31)); });
+    take(/\s(?:매월|매달)\s?(\d{1,2})일(?:마다)?(?=\s)/, (m, d) => { if (+d < 1 || +d > 31) return false; out.repeat = { kind: 'monthly', day: +d }; let x = clampDate(T.getFullYear(), T.getMonth(), +d); if (x < T) x = clampDate(T.getFullYear(), T.getMonth() + 1, +d); out.due = ymd(x); });
     // 날짜
     take(/\s(오늘)(까지)?(?=\s)/, () => { out.due = ymd(T); });
     take(/\s(내일)(까지)?(?=\s)/, () => { out.due = ymd(addDays(T, 1)); });
@@ -53,6 +57,42 @@
     return out;
   }
 
+  // 「내일 3시부터 5시까지 회의」「12/22~12/24 여행」처럼 시작과 종료가 있으면 나눠 찾아요
+  function parse(input, cats) {
+    const one = Object.assign(parseOne(input, cats), { start: '', startTime: '' });
+    let t = String(input || '').replace(/[∼〜～–]/g, '~').replace(/(\d{1,2})\s?~\s?(\d{1,2})(시|일)(?!\d)/g, '$1$3~$2$3');
+    const m = /^(.*?\S)\s*(?:부터|~)\s*(\S.*)$/.exec(t); if (!m) return one;
+    const L = parseOne(m[1], cats), R = parseOne(m[2], cats);
+    const lt = m[1].replace(/\s+/g, ' ').trim(), rt = m[2].replace(/\s+/g, ' ').trim();
+    const isWhen = (f) => /[일월주시분반]|오늘|내일|모레|글피|\d[/:]\d/.test(f) && f[0] !== '#';
+    if (!(L.due || L.time) || !(R.due || R.time) || L.repeat || R.repeat) return one;
+    if (!L.found.some((f) => isWhen(f) && lt.endsWith(f)) || !R.found.some((f) => isWhen(f) && rt.startsWith(f))) return one;
+    const rHasDate = R.found.some((f) => isWhen(f) && !/^(오전|오후|아침|저녁|밤|낮)?\s?\d{1,2}(시|:)/.test(f));
+    const start = L.due || (rHasDate ? R.due : ymd(today0()));
+    let due = rHasDate ? R.due : start; let time = R.time;
+    if (due < start) due = start;
+    if (due === start && L.time && time && time <= L.time && +time.slice(0, 2) < 12) { const h = pad(+time.slice(0, 2) + 12) + time.slice(2); if (h > L.time) time = h; }
+    return { title: (L.title + ' ' + R.title).trim(), start, startTime: L.time, due, time, repeat: null, categoryId: L.categoryId || R.categoryId, tags: L.tags.concat(R.tags), found: L.found.concat(R.found) };
+  }
+
+  // 할 일이 놓일 날: 시작~종료가 있으면 그 사이에는 계속 「오늘」, 종료가 지나면 지난 일
+  function anchor(p) {
+    if (!p.start) return p.due || '';
+    const T = ymd(today0());
+    if (p.due && p.due < T) return p.due;
+    return p.start > T ? p.start : p.due ? T : p.start;
+  }
+  const dayOf = (p) => diffDays(anchor(p));
+  // 시작~종료를 한 줄로
+  function rangeLabel(p, long) {
+    if (!p.start && !p.startTime) return '';
+    const a = [p.start ? dueLabel(p.start, long) : '', timeLabel(p.startTime)].filter(Boolean).join(' ');
+    const same = !p.due || p.due === p.start;
+    const b = [same ? '' : dueLabel(p.due, long), timeLabel(p.time)].filter(Boolean).join(' ');
+    return b ? `${a} ~ ${b}` : a;
+  }
+  const isPeriodic = (p) => !!(p.repeat && (p.repeat.kind === 'monthly' || p.repeat.kind === 'yearly'));
+
   // 날짜를 「오늘」「내일」「12월 26일 (금)」처럼
   function dueLabel(due, long) {
     if (!due) return '';
@@ -69,17 +109,18 @@
     const [h, m] = t.split(':').map(Number);
     return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(m)}`;
   }
-  const REPEATS = [['', '반복 안 함'], ['daily', '매일'], ['weekdays', '평일'], ['weekly', '매주'], ['monthly', '매월']];
+  const REPEATS = [['', '반복 안 함'], ['daily', '매일'], ['weekdays', '평일'], ['weekly', '매주'], ['monthly', '매월'], ['yearly', '매년']];
   function repeatLabel(p) {
     const r = p.repeat; if (!r) return '';
     const d = parseYmd(p.due);
     if (r.kind === 'weekly') return d ? `매주 ${DAYS[d.getDay()]}` : '매주';
-    if (r.kind === 'monthly') return d ? `매월 ${d.getDate()}일` : '매월';
+    if (r.kind === 'monthly') return r.day >= 31 ? '매월 말일' : d ? `매월 ${r.day || d.getDate()}일` : '매월';
+    if (r.kind === 'yearly') return d ? `매년 ${d.getMonth() + 1}월 ${r.day || d.getDate()}일` : '매년';
     return r.kind === 'daily' ? '매일' : '평일';
   }
   // 묶음: late 지난 일 / today / tomorrow / week(7일 안) / later / none(언젠가)
   function bucket(p) {
-    const n = diffDays(p.due);
+    const n = dayOf(p);
     if (n == null) return 'none';
     if (n < 0) return 'late';
     if (n === 0) return 'today';
@@ -109,5 +150,5 @@
     back: '<path d="M15 5l-7 7 7 7"/>',
   };
   const ic = (n, w, col, fill, sw) => `<svg width="${w || 15}" height="${w || 15}" viewBox="0 0 24 24" fill="${fill || 'none'}" stroke="${col || 'currentColor'}" stroke-width="${sw || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;width:${w || 15}px;height:${w || 15}px;fill:${fill || 'none'};stroke:${col || 'currentColor'};stroke-width:${sw || 1.8}">${SV[n] || ''}</svg>`;
-  window.TodoKit = { ic, parse, dueLabel, timeLabel, repeatLabel, REPEATS, bucket, diffDays, ymd, today0, addDays, parseYmd, DAYS };
+  window.TodoKit = { ic, parse, anchor, dayOf, rangeLabel, isPeriodic, dueLabel, timeLabel, repeatLabel, REPEATS, bucket, diffDays, ymd, today0, addDays, parseYmd, DAYS };
 })();

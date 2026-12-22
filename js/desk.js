@@ -21,5 +21,13 @@
   }
   // 글 속의 주소를 눌리는 링크로 바꿉니다 (이미 HTML 이스케이프된 글에 씀)
   const linkify = (escaped) => escaped.replace(/\bhttps?:\/\/[^\s<]+[^\s<.,)\]}'"!?]/g, (u) => `<a href="${u}">${u}</a>`);
-  window.Desk = { isApp: !!T, invoke, listen, openUrl, catchLinks, linkify };
+  // 알림: PC 프로그램은 윈도우 알림, 웹은 브라우저 알림(폰은 서비스 워커를 통해야 떠요)
+  async function notify(title, body, tag, hash) {
+    if (T) return invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {});
+    if (!('Notification' in window) || Notification.permission !== 'granted') return null;
+    try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg && reg.showNotification) return await reg.showNotification(title, { body, tag, icon: 'icons/icon-192.png', data: { hash: hash || '#/' } }); } catch (_) { /* 아래 방법으로 */ }
+    try { const n = new Notification(title, { body, tag }); n.onclick = () => { window.focus(); if (hash) location.hash = hash; }; } catch (_) { /* 이 브라우저는 안 돼요 */ }
+    return null;
+  }
+  window.Desk = { isApp: !!T, invoke, listen, openUrl, catchLinks, linkify, notify };
 })();

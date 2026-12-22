@@ -53,7 +53,8 @@
       <section class="panel" id="sec-drive">
         <div class="panel-head"><div><h2>구글 드라이브 동기화</h2><p class="desc" style="margin:0">글은 언제나 이 기기에 먼저 저장되고, 연결하면 내 구글 드라이브의 「정보창조실천」 폴더와 자동으로 맞춰져요. 앱이 만든 파일만 다루고, 드라이브의 다른 파일은 건드리지 않아요.</p></div></div>
         ${Sync.cfg.connected ? `<p class="desc">상태: <b id="syncState">${esc(Sync.label())}</b>${Sync.cfg.lastSyncAt ? ' · 마지막 동기화 ' + UI.fmtLong(Sync.cfg.lastSyncAt) + ' ' + UI.fmtTime(Sync.cfg.lastSyncAt) : ''}</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" id="driveSync">지금 동기화</button><button type="button" class="btn" id="driveOff">연결 끊기</button></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" id="driveSync">지금 동기화</button><button type="button" class="btn" id="driveClean">안 쓰는 사진 정리</button><button type="button" class="btn" id="driveOff">연결 끊기</button></div>
+          <p class="desc" style="margin:10px 0 0">영구 삭제한 글의 사진은 하루에 한 번 드라이브 휴지통으로 자동 정리돼요. 드라이브 휴지통에서 30일 동안 되살릴 수 있어요.${Sync.cfg.cleanAt && Sync.cfg.cleanCount != null ? ' 마지막 정리: ' + UI.fmtShort(new Date(Sync.cfg.cleanAt).toISOString()) + ' · ' + Sync.cfg.cleanCount + '장' : ''}</p>
           ${Sync.isDesk && Sync.status === 'login' ? '<div style="margin-top:10px"><button type="button" class="btn primary" id="driveRelogin">구글 다시 로그인</button></div>' : ''}
           <p class="desc" style="margin:10px 0 0">${Sync.isDesk ? '프로그램이 로그인을 계속 이어 가요. 고치면 바로 올리고, 켜져 있는 동안 15초마다 다른 기기의 변경을 확인해요.' : '고치면 바로 올리고, 화면이 켜져 있는 동안 15초마다 확인해요. 구글 로그인은 약 1시간 유지되고, 끊기면 화면을 누를 때 다시 이어 붙여요. 위쪽 「드라이브」 표시가 빨간색이면 한 번 눌러 주세요.'}</p>`
         : !Sync.isHttps() ? `<p class="desc" style="margin:0">지금은 파일로 연 앱이라 연결할 수 없어요. 구글 로그인은 인터넷 주소(https)로 연 앱에서만 돼요.</p>`
@@ -121,6 +122,11 @@
     };
     const drl = $('#driveRelogin'); if (drl) drl.onclick = async () => { drl.disabled = true; drl.textContent = '브라우저에서 로그인해 주세요…'; try { await Sync.connect(); UI.toast('다시 연결했어요.'); } catch (e) { UI.modal({ title: '연결하지 못했어요', text: e.message }); } App.renderNav(); render(view, 'drive'); };
     const dsy = $('#driveSync'); if (dsy) dsy.onclick = async () => { await Sync.syncNow(true); render(view, 'drive'); };
+    const dcl = $('#driveClean'); if (dcl) dcl.onclick = async () => {
+      dcl.disabled = true; dcl.textContent = '정리하는 중…';
+      try { const n = await Sync.cleanNow(); UI.toast(n ? `안 쓰는 사진 ${n}장을 드라이브 휴지통으로 옮겼어요.` : '정리할 사진이 없어요.'); } catch (e) { UI.toast('정리하지 못했어요: ' + e.message); }
+      render(view, 'drive');
+    };
     const doff = $('#driveOff'); if (doff) doff.onclick = async () => { if (await UI.confirm('드라이브 연결을 끊을까요?', '이 기기의 글은 그대로 남고, 드라이브의 파일도 지워지지 않아요. 다시 연결하면 이어서 맞춰져요.', '연결 끊기')) { Sync.disconnect(); render(view, 'drive'); } };
 
     if (window.SettingsHook) window.SettingsHook(view);
