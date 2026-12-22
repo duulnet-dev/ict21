@@ -59,16 +59,19 @@
     ['명언', '#6A5CFF', ['삶', '용기', '배움', '일과 실천', '창작', '시간', '관계', '마음']],
     ['감성문구', '#E0679B', ['아침', '밤', '봄', '여름', '가을', '겨울', '위로', '설렘', '그리움', '감사']],
     ['비법', '#2E9D8F', ['정리·기록', '공부', '집중', '건강', '돈', '글쓰기', '디자인']],
+    ['속담', '#D9820B', ['한국', '중국', '일본', '아시아·중동', '아프리카', '유럽', '중남미·오세아니아']],
   ];
   function seedQuoteCategories(s) {
-    if (s.settings.quoteCatsSeeded) return;
+    // 처음엔 모두, 이미 쓰던 분에게는 나중에 생긴 「속담」만 한 번 넣어요(지운 분류는 되살리지 않아요)
+    const from = !s.settings.quoteCatsSeeded ? 0 : !s.settings.proverbCatsSeeded ? 3 : QUOTE_CATS.length;
     const t = '2026-12-19T00:00:00.000Z';
     QUOTE_CATS.forEach(([name, color, subs], i) => {
+      if (i < from) return;
       const pid = 'qc-' + i;
       if (!s.categories.some((c) => c.id === pid) && !s.tombs[pid]) s.categories.push({ id: pid, menuId: QUOTES, parentId: null, name, color, order: i, createdAt: t, updatedAt: t });
       subs.forEach((sub, j) => { const id = pid + '-' + j; if (!s.categories.some((c) => c.id === id) && !s.tombs[id]) s.categories.push({ id, menuId: QUOTES, parentId: pid, name: sub, color, order: j, createdAt: t, updatedAt: t }); });
     });
-    s.settings.quoteCatsSeeded = true;
+    s.settings.quoteCatsSeeded = true; s.settings.proverbCatsSeeded = true;
   }
 
   // 할 일 기본 분류(고정 id라 여러 기기에서 겹치지 않아요). 사용자가 고치고 지울 수 있어요.
@@ -407,7 +410,8 @@
   }
 
   // ---- 오늘의 명언 ----
-  const quotes = () => state.quotes.filter((q) => !q.deletedAt);
+  const quotes = () => state.quotes.filter((q) => !q.deletedAt && !q.tip && !q.tipId);
+  const tips = () => state.quotes.filter((q) => !q.deletedAt && (q.tip || q.tipId)); // 비법 카드(담기·고침·내가 쓴 것)
   function addQuote(fields) {
     const t = now();
     const q = Object.assign({ id: uid('q'), kind: '명언', categoryId: null, text: '', author: '', work: '', source: 'mine', lang: 'ko', tags: [], liked: false, wallpaper: null, shownOn: null, order: state.quotes.length, createdAt: t, updatedAt: t, deletedAt: null }, fields);
@@ -428,6 +432,7 @@
   function replaceAll(newState) {
     // 예전 백업(분류 없음)을 되살리면 명언 기본 분류를 다시 넣어요
     if (newState.settings && !(newState.categories || []).some((c) => c.menuId === QUOTES)) newState.settings.quoteCatsSeeded = false;
+    if (newState.settings && !(newState.categories || []).some((c) => c.id === 'qc-3')) newState.settings.proverbCatsSeeded = false;
     state = normalize(newState); return save(true);
   }
   // 드라이브에서 맞춘 내용을 넣을 때: 변경 알림 없이 저장만 합니다 (동기화가 다시 돌지 않게)
@@ -440,6 +445,6 @@
     search, replaceAll, applySynced, MEMO, MEMO_COLORS, memos, newMemo, updateMemo,
     TODO, todos, newTodo, updateTodo, toggleTodo, nextDue, ymd,
     INBOX, QUOTES, category, categoriesOf, categoryTree, addCategory, updateCategory, reorderCategories, moveCategory, deleteCategory, setCategory, inCategory,
-    quotes, addQuote, updateQuote,
+    quotes, tips, addQuote, updateQuote,
   };
 })();
