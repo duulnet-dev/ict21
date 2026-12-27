@@ -8,15 +8,17 @@
     window.open(url, '_blank', 'noopener');
     return Promise.resolve();
   }
-  // 바깥 주소 링크는 프로그램 안이 아니라 평소 쓰는 브라우저로 엽니다
+  // 링크 열기: 글을 고치는 중에도 링크를 누르거나 Ctrl+클릭하면 새 창으로 열어요(끌어서 글자를 고를 때는 그대로).
+  // 상주 프로그램에서는 바깥 주소를 늘 평소 쓰는 브라우저로 열어요.
   function catchLinks(root) {
-    if (!T) return; // 웹 브라우저에서는 원래대로
     (root || document).addEventListener('click', (e) => {
-      const a = e.target.closest && e.target.closest('a[href]');
-      if (!a) return;
-      if (a.closest('[contenteditable="true"]') && !(e.ctrlKey || e.metaKey)) return; // 글 고치는 중에는 Ctrl+클릭으로
-      const href = a.getAttribute('href') || '';
-      if (/^(https?:|mailto:)/i.test(href)) { e.preventDefault(); openUrl(href); }
+      const a = e.target.closest && e.target.closest('a[href]'); if (!a || e.button !== 0) return;
+      const editing = !!a.closest('[contenteditable="true"]');
+      if (!T && !editing) return; // 웹 브라우저의 보통 링크는 원래대로
+      const href = a.getAttribute('href') || ''; if (!/^(https?:|mailto:|tel:)/i.test(href)) return;
+      const sel = window.getSelection();
+      if (editing && !(e.ctrlKey || e.metaKey) && (e.shiftKey || (sel && !sel.isCollapsed))) return;
+      e.preventDefault(); openUrl(href);
     });
   }
   // 글 속의 주소를 눌리는 링크로 바꿉니다 (이미 HTML 이스케이프된 글에 씀)

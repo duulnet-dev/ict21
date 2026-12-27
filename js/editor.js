@@ -156,7 +156,7 @@
       <div class="dmain">
         <aside class="dleft" id="dLeft"><div class="h">목차</div><div id="dOutline"></div>
           <div class="info"><div class="h" style="margin:0">이 문서</div><div>📁 ${esc(m0.name || '')}${cat0 ? ' › ' + esc(cat0.name) : ''}</div><div>🏷️ ${(post.tags || []).length ? post.tags.map((t) => '#' + esc(t)).join(' ') : '태그 없음'}</div><div>🕘 ${UI.fmtLong(post.createdAt)}</div></div></aside>
-        <main class="dcenter" id="dCenter"><div class="ruler"><div class="m"></div>${Array.from({ length: 67 }, (_, i) => `<i style="left:${i * 12}px;height:${i % 5 === 0 ? 8 : 4}px"></i>`).join('')}<i class="tl"></i><i class="tr"></i></div>
+        <main class="dcenter" id="dCenter"><div class="ruler"><div class="m"></div>${Array.from({ length: 41 }, (_, i) => `<i style="left:${(i + 1) * 5}mm;height:${i % 2 ? 8 : 4}px"></i>`).join('')}<i class="tl"></i><i class="tr"></i></div>
           <div class="pagew" id="pageW"><div class="paper" id="paper"><div id="sheets" aria-hidden="true"></div>
             <input class="title" id="edTitle" type="text" placeholder="제목" value="${esc(post.title)}" aria-label="제목">
             <div class="when">${d0.getFullYear()}년 ${d0.getMonth() + 1}월 ${d0.getDate()}일${Store.state.settings.userName ? ' · ' + esc(Store.state.settings.userName) : ''}${(post.tags || []).map((t) => ` · <span style="color:#5546E8">#${esc(t)}</span>`).join('')}</div>
@@ -164,7 +164,7 @@
         <aside class="dright" id="dRight"><div class="h">쪽</div><div id="dThumbs"></div>
           <div class="bgbox"><div class="h" style="margin:0 0 8px">종이 배경</div><div class="bgp">${BGS.map(([k, l]) => `<button type="button" class="pill" data-bg2="${k}">${l}</button>`).join('')}</div></div></aside>
       </div>
-      <div class="dstat"><span id="stPage">1 / 1쪽</span><span id="stChars">글자 0</span><span class="sdraw" id="stDraw"></span><span>A4 · 여백 25.4mm</span><span class="grow"></span><span>한글 입력</span><span class="zs">− <input type="range" id="zoomR" min="50" max="200" step="10" value="100" aria-label="확대"> + <b id="zoomV2">100%</b></span></div>
+      <div class="dstat"><span id="stPage">1 / 1쪽</span><span id="stChars">글자 0</span><span class="sdraw" id="stDraw"></span><span>A4 210×297mm · 좌우 여백 15mm</span><span class="grow"></span><span id="stHint">한글 입력</span><span class="zs">− <input type="range" id="zoomR" min="50" max="200" step="10" value="100" aria-label="확대"> + <b id="zoomV2">100%</b></span></div>
     </div>`;
     paper = $('#paper'); tools = $('#edTools');
     applyLook();
@@ -177,7 +177,7 @@
         ParagraphSpacing, Pager.Ext,
         Picture.configure({ allowBase64: true, resize: { enabled: true, directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'], minWidth: 40, alwaysPreserveAspectRatio: true } }),
         Sticker,
-        T.TableKit.configure({ table: { resizable: true } }),
+        T.TableKit, TableTools.Ext, // 크기 조절은 우리 것(tabletools.js)을 써요
         T.TaskList, T.TaskItem.configure({ nested: true, a11y: { checkboxLabel: (n, on) => `${on ? '완료' : '할 일'}: ${n.textContent || ''}` } }),
         RadioList, RadioItem,
         T.Placeholder.configure({ placeholder: '여기에 내용을 적어 보세요.' }),
@@ -217,6 +217,7 @@
     $$('[data-mark]', tools).forEach((b) => b.setAttribute('aria-pressed', editor.isActive(b.dataset.mark)));
     $$('[data-node]', tools).forEach((b) => b.setAttribute('aria-pressed', editor.isActive(b.dataset.node)));
     $$('[data-align]', tools).forEach((b) => b.setAttribute('aria-pressed', editor.isActive({ textAlign: b.dataset.align })));
+    const hint = $('#stHint'); if (hint) hint.textContent = TableTools.inTable(editor) ? '표: 끌거나 F5로 셀 선택 · 테두리를 끌거나 Ctrl+방향키로 크기' : '한글 입력';
     const lh = editor.getAttributes('paragraph').lineHeight || editor.getAttributes('heading').lineHeight || '';
     const sel = $('#edSpacing'); if (sel && document.activeElement !== sel) sel.value = SPACING.some(([v]) => v === String(lh)) ? String(lh) : '';
   }

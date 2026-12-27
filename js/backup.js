@@ -159,7 +159,7 @@ ${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-styl
   async function exportDocx(posts, name) {
     UI.toast('워드 파일을 만드는 중이에요…');
     let D; try { D = await loadDocxLib(); } catch (e) { UI.modal({ title: '내보내지 못했어요', text: e.message }); return; }
-    const PAGE_PX = 600; const cache = new Map();
+    const PAGE_PX = 680; /* 본문 너비 180mm */ const cache = new Map();
     const host = document.createElement('div');
     for (const p of posts) { host.innerHTML = p.html || ''; for (const im of host.querySelectorAll('img')) if (!cache.has(im.src)) { try { cache.set(im.src, await imageInfo(im.src)); } catch (e) { cache.set(im.src, null); } } }
 
@@ -172,7 +172,7 @@ ${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-styl
         const info = cache.get(node.src); if (!info) return out;
         const wa = node.getAttribute('width') || node.style.width || '';
         const pct = /([\d.]+)%/.exec(wa); const px = /^\s*([\d.]+)(px)?\s*$/.exec(wa);
-        const w = Math.min(PAGE_PX, pct ? PAGE_PX * parseFloat(pct[1]) / 100 : px ? parseFloat(px[1]) * (PAGE_PX / 680) : node.classList.contains('sticker') ? 36 : Math.min(info.w, PAGE_PX));
+        const w = Math.min(PAGE_PX, pct ? PAGE_PX * parseFloat(pct[1]) / 100 : px ? parseFloat(px[1]) : node.classList.contains('sticker') ? 36 : Math.min(info.w, PAGE_PX));
         out.push(new D.ImageRun({ type: info.type, data: info.data, transformation: { width: Math.round(w), height: Math.round(w * info.h / info.w) } }));
         return out;
       }
@@ -218,8 +218,10 @@ ${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-styl
           });
         }
         else if (tag === 'TABLE') {
-          const rows = Array.from(n.rows).map((tr) => new D.TableRow({ children: Array.from(tr.cells).map((td) => new D.TableCell({ children: (() => { const o = []; blocks(td, Object.assign({}, fmt, td.tagName === 'TH' ? { bold: true } : {}), o); return o.length ? o : [new D.Paragraph('')]; })() })) }));
-          if (rows.length) out.push(new D.Table({ rows, width: { size: 100, type: D.WidthType.PERCENTAGE } }));
+          // 정해 둔 칸 너비·행 높이·합친 칸도 그대로(1px = 15twip)
+          const cw = Array.from(n.querySelectorAll(':scope > colgroup > col')).map((c) => Math.round((parseFloat(c.style.width) || 0) * 15)); const fixed = cw.length > 0 && cw.every(Boolean); const sum = (a) => a.reduce((x, y) => x + y, 0);
+          const rows = Array.from(n.rows).map((tr) => new D.TableRow({ height: parseFloat(tr.style.height) ? { value: Math.round(parseFloat(tr.style.height) * 15), rule: D.HeightRule.ATLEAST } : undefined, children: Array.from(tr.cells).map((td) => new D.TableCell({ columnSpan: td.colSpan, rowSpan: td.rowSpan, width: fixed && td.getAttribute('colwidth') ? { size: sum(td.getAttribute('colwidth').split(',').map(Number)) * 15, type: D.WidthType.DXA } : undefined, children: (() => { const o = []; blocks(td, Object.assign({}, fmt, td.tagName === 'TH' ? { bold: true } : {}), o); return o.length ? o : [new D.Paragraph('')]; })() })) }));
+          if (rows.length) out.push(new D.Table(fixed ? { rows, columnWidths: cw, layout: D.TableLayoutType.FIXED, width: { size: sum(cw), type: D.WidthType.DXA } } : { rows, width: { size: 100, type: D.WidthType.PERCENTAGE } }));
           out.push(new D.Paragraph(''));
         } else if (Array.from(n.children).some((c) => BLOCK.test(c.tagName))) blocks(n, fmt, out);
         else { const runs = runsOf(n, fmt, []); out.push(para(runs, n, /^H[1-3]$/.test(tag) ? { heading: D.HeadingLevel['HEADING_' + tag[1]] } : tag === 'BLOCKQUOTE' ? { indent: { left: 480 } } : {})); }
@@ -235,7 +237,7 @@ ${todoList.length ? `<h2 class="menu" id="todo">할 일</h2><ul style="list-styl
       children.push(new D.Paragraph({ spacing: { after: 240 }, children: [new D.TextRun({ text: UI.fmtLong(p.createdAt), color: '6B6052', size: 20 })] }));
       blocks(host, { font, size: 24 }, children);
     });
-    const doc = new D.Document({ creator: '정보, 창조 그리고 실천', title: name, styles: { default: { document: { run: { font: 'Malgun Gothic', size: 24 } }, heading1: { run: { font: 'Batang', size: 36, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } }, heading2: { run: { font: 'Batang', size: 28, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } }, heading3: { run: { font: 'Batang', size: 25, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } } } }, sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } }, children }] });
+    const doc = new D.Document({ creator: '정보, 창조 그리고 실천', title: name, styles: { default: { document: { run: { font: 'Malgun Gothic', size: 24 } }, heading1: { run: { font: 'Batang', size: 36, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } }, heading2: { run: { font: 'Batang', size: 28, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } }, heading3: { run: { font: 'Batang', size: 25, bold: true, color: '23263A' }, paragraph: { spacing: { before: 280, after: 100 } } } } }, sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 850, right: 850 } } }, children }] });
     const blob = await D.Packer.toBlob(doc);
     UI.download(blob, posts.length === 1 ? safeName(posts[0].title) + '.docx' : `${safeName(name)}-${UI.fmtStamp()}.docx`);
     UI.toast('워드(DOCX) 파일을 만들었어요.');
