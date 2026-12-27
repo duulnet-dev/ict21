@@ -599,21 +599,22 @@ select.rd{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .dleft #dOutline a.on{background:var(--vs);color:var(--v);font-weight:700}
 .dleft .info{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:#4A4E66;padding-left:10px}
 .dcenter{flex:1;min-width:0;overflow:auto;padding:20px 20px 60px;background:#EEF0F8}
-.ruler{position:relative;width:794px;height:20px;margin:0 auto;background:#fff;border-radius:6px 6px 0 0;border:1px solid var(--line);border-bottom:0;box-sizing:border-box;overflow:hidden}
-.ruler .m{position:absolute;left:96px;right:96px;top:0;bottom:0;background:#F3F2FF}
+.docv{--a4w:210mm;--a4h:297mm;--mx:15mm;--my:25.4mm} /* A4와 여백. 인쇄(style.css @page), DOC(backup.js)와 같은 값 */
+.ruler{position:relative;width:var(--a4w);height:20px;margin:0 auto;background:#fff;border-radius:6px 6px 0 0;border:1px solid var(--line);border-bottom:0;box-sizing:border-box;overflow:hidden}
+.ruler .m{position:absolute;left:var(--mx);right:var(--mx);top:0;bottom:0;background:#F3F2FF}
 .ruler i{position:absolute;bottom:0;width:1px;background:#B9BCD3}
 .ruler i.tl,.ruler i.tr{width:0;height:0;bottom:auto;top:2px;border:5px solid transparent;border-top-color:var(--v);background:transparent}
-.ruler i.tl{left:92px}.ruler i.tr{left:auto;right:92px}
-.pagew{width:794px;margin:14px auto 0}
-.docv .paper{max-width:none;width:794px;box-sizing:border-box;min-height:1123px;margin:0;border-radius:0;background:none;box-shadow:none;padding:96px;color:var(--ink)}
+.ruler i.tl{left:calc(var(--mx) - 5px)}.ruler i.tr{left:auto;right:calc(var(--mx) - 5px)}
+.pagew{width:var(--a4w);margin:14px auto 0}
+.docv .paper{max-width:none;width:var(--a4w);box-sizing:border-box;min-height:var(--a4h);margin:0;border-radius:0;background:none;box-shadow:none;padding:var(--my) var(--mx);color:var(--ink)}
 /* 쪽(A4 한 장). 글 뒤에 깔려 있고 js/pager.js가 개수를 맞춰요 */
 #sheets{position:absolute;inset:0;z-index:0;pointer-events:none}
-.sheet{position:absolute;left:0;width:100%;height:1123px;background-color:#fff;box-shadow:0 0 0 1px #E1E4F0,0 6px 18px rgba(60,70,140,.10);overflow:hidden}
+.sheet{position:absolute;left:0;width:100%;height:var(--a4h);background-color:#fff;box-shadow:0 0 0 1px #E1E4F0,0 6px 18px rgba(60,70,140,.10);overflow:hidden}
 .paper.single .sheet{height:100%}
 .docv .paper.single{min-height:calc(100vh - 220px)}
 .docv .paper>.title,.docv .paper>.when,.docv .paper>#editorHost{position:relative;z-index:1}
 .docv .paper.bg-grid .sheet{background-image:linear-gradient(#DADDEE 1px,transparent 1px),linear-gradient(90deg,#DADDEE 1px,transparent 1px);background-size:var(--grid) var(--grid)}
-.sheet .ink{display:none;position:absolute;left:96px;right:96px;bottom:92px}
+.sheet .ink{display:none;position:absolute;left:var(--mx);right:var(--mx);bottom:92px}
 .paper.single .sheet .ink{left:20px;right:20px;bottom:20px}
 .docv .paper.bg-manuscript .sheet .ink{display:block;background-image:linear-gradient(90deg,#E3B9A9 1px,transparent 1px),linear-gradient(to bottom,#E3B9A9 1px,transparent 1px var(--cell),#E3B9A9 var(--cell),transparent calc(var(--cell) + 1px));background-size:var(--cell) calc(var(--cell) + 8px),100% calc(var(--cell) + 8px);background-position:0 4px}
 .docv .paper.bg-manuscript .content{background-image:none}
@@ -1013,3 +1014,20 @@ select.rd{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
   .tpf{padding:16px}.tfi{flex-wrap:wrap}.tfi .g{flex-basis:calc(100% - 40px)}.tfi .b{margin-left:auto}
   .qhero .qen{font-size:15px}.qhero .qen.solo{font-size:22px}.totop{right:14px}
 }
+/* 표: 고른 셀, 크기 조절, 도구 띠 */
+.ProseMirror td,.ProseMirror th{position:relative}
+.ProseMirror .selectedCell::after{content:"";position:absolute;inset:0;z-index:1;background:rgba(106,92,255,.2);box-shadow:inset 0 0 0 1px var(--v);pointer-events:none}
+.ProseMirror-hideselection *::selection{background:transparent}
+.ProseMirror-hideselection{caret-color:transparent}
+.ProseMirror.at-col,.ProseMirror.at-col *,html.drag-col,html.drag-col *{cursor:col-resize!important}
+.ProseMirror.at-row,.ProseMirror.at-row *,html.drag-row,html.drag-row *{cursor:row-resize!important}
+html.drag-col *,html.drag-row *{user-select:none!important}
+.mpaper .ProseMirror table{table-layout:fixed;max-width:100%}
+.tguide{position:fixed;z-index:45;background:var(--v);pointer-events:none}.tguide[hidden]{display:none}
+.tbar2{position:fixed;z-index:46;display:flex;align-items:center;flex-wrap:wrap;gap:2px;max-width:calc(100vw - 16px);padding:5px;border-radius:12px;background:#23263A;color:#fff;box-shadow:0 14px 34px rgba(30,30,80,.35);font-size:12px}
+.tbar2[hidden]{display:none}
+.tbar2 b{padding:0 8px;font-weight:600;color:#C9C3FF;white-space:nowrap}
+.tbar2 i{width:1px;height:16px;margin:0 3px;background:rgba(255,255,255,.2)}
+.tbar2 button{height:30px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:#fff;font:600 12px var(--font);white-space:nowrap;cursor:pointer}
+.tbar2 button:hover{background:rgba(255,255,255,.16)}
+.ProseMirror a[href]{cursor:pointer}

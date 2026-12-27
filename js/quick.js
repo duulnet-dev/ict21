@@ -142,7 +142,6 @@
       handlePaste: (v, e) => { const f = Array.from((e.clipboardData && e.clipboardData.files) || []); if (!f.length || (e.clipboardData.getData('text/html') || '').includes('<table')) return false; addFiles(f); return true; },
       handleDrop: (v, e) => { const f = Array.from((e.dataTransfer && e.dataTransfer.files) || []); if (!f.length) return false; e.preventDefault(); addFiles(f); return true; },
       handleKeyDown: (v, e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); return true; } return false; },
-      handleClickOn: (v, pos, node, npos, e) => { const a = e.target.closest && e.target.closest('a[href^="http"]'); if (a && (e.ctrlKey || e.metaKey)) { Desk.openUrl(a.href); return true; } return false; },
     },
     onSelectionUpdate: paintTools, onTransaction: paintTools, onUpdate: () => paintFound(),
   });

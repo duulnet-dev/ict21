@@ -2,7 +2,8 @@
    글 내용은 그대로 두고, 쪽이 넘어가는 자리에 빈칸(장식)만 끼워 넣어요. 그래서 저장·동기화되는 글에는 아무 표시도 남지 않아요. */
 (function () {
   const T = window.Tiptap;
-  const PH = 1123, MARGIN = 96, GAP = 24, CH = PH - MARGIN * 2, STEP = PH + GAP; // A4(96dpi) 세로, 여백 25.4mm, 쪽 사이
+  const MM = 96 / 25.4; // 1mm가 화면에서 몇 px인지
+  const PH = 297 * MM, MARGIN = 25.4 * MM, GAP = 24, CH = PH - MARGIN * 2, STEP = PH + GAP; // A4 세로 297mm, 위아래 여백 25.4mm, 쪽 사이. 가로 210mm와 좌우 여백은 app.css의 --a4w, --mx
   const KEY = new T.PluginKey('jcs2pager');
   const small = window.matchMedia('(max-width:760px)');
   const $ = (s) => document.querySelector(s);

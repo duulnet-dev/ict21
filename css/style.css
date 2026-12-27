@@ -274,7 +274,7 @@ i.bg-manuscript{background-image:linear-gradient(90deg,#E3B9A9 1px,transparent 1
 
 /* 인쇄(PDF 저장) */
 .print-root{display:none}
-@page{size:A4;margin:25.4mm}
+@page{size:210mm 297mm;margin:25.4mm 15mm} /* 글쓰기 화면의 종이와 같은 크기·여백 */
 @media print{
   html{zoom:1!important;height:auto!important}
   body{background:#fff!important;height:auto!important;overflow:visible!important}
@@ -289,7 +289,6 @@ i.bg-manuscript{background-image:linear-gradient(90deg,#E3B9A9 1px,transparent 1
   .print-post .when{color:#666;font-size:10pt;margin-bottom:12pt}
   .print-post .content{min-height:0}
   .print-post,.print-post .content{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  @page{margin:18mm}
 }
 
 /* 태블릿·스마트폰 */

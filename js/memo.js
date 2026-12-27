@@ -91,7 +91,7 @@
     return new T.Editor({
       element: el,
       extensions: [T.StarterKit.configure({ link: { openOnClick: false, autolink: true, defaultProtocol: 'https' }, heading: false }), T.TextStyle, T.Color, T.FontFamily, T.FontSize, T.BackgroundColor,
-        T.TextAlign.configure({ types: ['paragraph'] }), T.Image.configure({ allowBase64: true }), T.TableKit.configure({ table: { resizable: false } }), T.TaskList, T.TaskItem.configure({ nested: false }),
+        T.TextAlign.configure({ types: ['paragraph'] }), T.Image.configure({ allowBase64: true }), T.TableKit, TableTools.Ext, T.TaskList, T.TaskItem.configure({ nested: false }),
         T.Placeholder.configure({ placeholder })],
       content: html || '',
       editorProps: {
